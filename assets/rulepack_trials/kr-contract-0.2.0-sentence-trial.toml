@@ -1,0 +1,339 @@
+# ※ 시험 설정 보관용 (2026-11-14, ISSUE-009) — 기본 팩 아님, 자동 팩 검사 대상 아님 (assets/rulepacks/ 밖).
+#   0.2.0 + sentence 문맥·deny 앞쪽만·대소문자 무시·키 줄 40글자·SALARY 급여 문맥 줄 전파·need "태어"/"Bonus".
+#   텍스트 개발 세트는 SALARY·생년월일 100%였지만 이미지 dev2_s45 SALARY 유출이 늘어 채택하지 않음.
+#   다시 시험할 때: cargo run --release -p pii-mask -- eval-text --exp e1 --set data\devvar_s49 --pack assets\rulepack_trials\kr-contract-0.2.0-sentence-trial.toml
+#   아래 원래 머리 주석의 "기본 팩으로 채택"은 당시 문구 그대로 둠.
+
+# 규칙 팩 0.2.0 — 0.1.0에서 바꾼 것 (2026-11-14, ISSUE-009, 개발용 세트만 보고 작성):
+#   - SALARY 켜기: 급여 키(필드 영역) + 급여 문맥이 있을 때만 금액 패턴 (최저임금·벌금·과태료 문맥은 제외)
+#   - 생년월일: 키 확장(출생일·생일·생년) + 검증기 date, 키 없는 날짜는 생년월일 문맥이 있을 때만
+#   - 주민·외국인등록번호: 가림 문자(* X x ● ○ #)가 섞인 13자리 (검증기 id13이 보이는 앞자리 날짜 검사)
+#   - 빈 값 영역 키에 필드 영역 키를 모두 넣음 (라벨은 필드 키와 같게)
+#   - 문맥 범위 sentence (같은 문장·같은 OCR 줄의 앞뒤), SALARY 같은 값 전파 끔 — 기본 팩으로 채택 (2026-11-14)
+#   - (같은 날 보완) deny는 값 앞쪽만, need 영문 대소문자 무시·"태어"·"Bonus" 추가, 숫자 없는 짧은 윗줄(키 줄)을 문맥에 포함,
+#     SALARY 전파는 끄지 않고 급여 문맥이 있는 줄로만 허용
+#
+# 기본 규칙 팩 — 근로계약서 개인정보 (PLAN.md 1장 "규칙 팩 구성", 9단계)
+# 데이터만 담는다. 검증기 코드는 앱(crates/detect-rules)에 내장, 여기서는 이름만 참조.
+# 숫자는 [0-9]만 (\d·\w 금지 — 팩 로딩에서 거부). 정규식은 정규화 텍스트(NFKC·하이픈 통일·숫자 사이 O→0 등)에 적용,
+# 결과는 원문 위치로 되돌린다. 값을 찾으면 문서 안 같은 문자열도 모두 가린다 (유출 방지 우선).
+# 개발용 세트(data/dev_s41)와 템플릿 문구만 보고 작성 — 평가용 세트는 보지 않음.
+
+# 문맥 키워드 범위: sentence = 같은 문장(텍스트)·같은 OCR 줄(이미지). need는 값 앞뒤, deny는 값 앞쪽만.
+# 패턴의 window는 chars일 때만 쓴다
+context_scope = "sentence"
+# 문맥 키워드의 영문 대소문자 무시 (Bonus·bonus·BONUS)
+context_ignore_case = true
+# 바로 윗줄(이미지는 위 행)이 숫자 없고 이 글자 수 이하면 키 줄로 보고 문맥 앞쪽에 더함.
+# 40: 개발용 세트의 "- 기타급여(제수당 등) : 있음 (V), 없음 ( )"(33글자)가 들어가는 값 — 근거가 약해 조정 대상
+context_key_line_max_chars = 40
+
+[meta]
+name = "kr-contract"
+version = "0.2.0"
+
+# ───────── 고유식별정보 ─────────
+
+[[pattern]]
+id = "id13"
+label = "RRN"   # 검증기가 7번째 자리로 RRN/FRN을 정함
+# 0.2.0: 가림 문자가 어느 자리에든 올 수 있음 (검증기: 연도 두 자리는 보여야 하고, 보이는 앞자리가 날짜 검사 통과)
+regex = '[0-9*Xx●○#]{6}\s?[-.]?\s?[0-9*Xx●○#]{7}'
+validator = "id13"
+deny_context = ["법인등록번호", "접수번호", "신고번호", "고유번호", "일련번호", "증권번호", "자산번호", "관리번호", "문서번호", "사업장관리번호"]
+
+[[pattern]]
+id = "passport"
+label = "PASSPORT"
+regex = '[A-Z]{1,2}[0-9]{6,8}[A-Z]?|M[0-9]{3}[A-Z][0-9]{4}|[0-9]{8,9}'
+need_context = ["여권", "Passport", "passport", "PASSPORT"]
+window = 40
+
+[[pattern]]
+id = "driver_license"
+label = "DRIVER_LICENSE"
+regex = '(?:(?:서울|부산|경기|강원|충북|충남|전북|전남|경북|경남|제주|대구|인천|광주|대전|울산)\s?|[0-9]{2}\s?[-.]?\s?)[0-9]{2}\s?[-.]?\s?[0-9]{6}\s?[-.]?\s?[0-9]{2}'
+validator = "license"
+
+# ───────── 연락처·계좌 ─────────
+
+[[pattern]]
+id = "mobile"
+label = "PHONE"
+regex = '01[016789]\s?[-.]?\s?[0-9]{3,4}\s?[-.]?\s?[0-9]{4}'
+deny_context = ["대표번호", "내선", "팩스", "FAX", "fax"]
+window = 12
+
+[[pattern]]
+id = "email"
+label = "EMAIL"
+regex = '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+digit_boundary = false
+
+[[pattern]]
+id = "account"
+label = "ACCOUNT"
+regex = '[0-9]{2,6}(?:(?:\s?[-.]\s?|\s)[0-9]{1,7}){1,4}|[0-9]{10,14}'
+validator = "account"
+need_context = ["계좌", "은행", "예금주", "입금", "Account", "account", "뱅크", "우체국", "새마을금고", "농협", "신협"]
+deny_context = ["법인 계좌", "회사 계좌", "법인계좌", "회사계좌", "사업장관리번호", "사업자등록번호", "법인등록번호"]
+window = 25
+
+# ───────── 사업자·사번·생년월일 ─────────
+
+[[pattern]]
+id = "bizno_individual"
+label = "BIZ_NO"
+regex = '[0-9]{3}\s?[-.]?\s?[0-9]{2}\s?[-.]?\s?[0-9]{5}'
+validator = "bizno_individual"
+deny_context = ["사업장관리번호"]
+
+[[pattern]]
+id = "emp_id"
+label = "EMP_ID"
+regex = '[0-9]{4}-[0-9]{4}|[A-Z]?[0-9]{5,8}'
+need_context = ["사번", "직원번호", "사원번호", "Employee No"]
+window = 15
+
+[[pattern]]
+id = "birth_key"
+label = "BIRTH_DATE"
+# 0.2.0: 키 확장(출생일·생일·생년) + 검증기 date (실제 날짜, 1900년 이후 ~ 13년 전 — 범위는 앱 상수)
+regex = '(?:생년월일|출생일|생일|생년|Birthdate|Date of Birth)\s*[:：]?\s*(?P<v>[0-9]{1,4}\s*[-./년]\s*[0-9]{1,2}\s*[-./월]\s*[0-9]{1,4}\s*일?|[0-9]{6})'
+group = "v"
+validator = "date"
+digit_boundary = false
+
+[[pattern]]
+id = "birth_free"
+label = "BIRTH_DATE"
+# 0.2.0: 키 없는 날짜 — 앞 문맥에 생년월일·출생·만 나이가 있을 때만, 계약·기간·작성·지급·선고 문맥은 제외
+regex = '[0-9]{2,4}\s*[-./년]\s*[0-9]{1,2}\s*[-./월]\s*[0-9]{1,4}\s*일?|[0-9]{6}'
+validator = "date"
+need_context = ["생년월일", "출생", "만 나이", "태어"]
+deny_context = ["계약", "기간", "작성", "지급", "선고"]
+# 15글자: 30이면 앞 문장의 "…지급한다."가 deny에 걸려 같은 문장의 생년월일을 놓침 (개발용 devvar_s49 5건)
+window = 15
+
+# ───────── 급여 (0.2.0: SALARY 켬) ─────────
+
+[[pattern]]
+id = "salary_amount"
+label = "SALARY"
+# 금액(천 단위 쉼표 또는 4~9자리) 뒤에 원·won. 앞 문맥(40글자)에 급여 단어가 있을 때만, 최저임금·벌금·과태료 문맥은 제외
+# 문맥 단어는 개발용 세트(devtext_s44·devvar_s49)의 급여 칸 앞 문구에서 골랐다 ("임 금"은 양식 제목의 띄어쓰기)
+regex = '(?P<v>[0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,9})\s*\)?\s*(?:원|won|Won|KRW)'
+group = "v"
+need_context = ["급여", "임금", "임 금", "월급", "시급", "일급", "주급", "시간급", "기본급", "통상임금", "수당", "상여금", "수습", "급 :", "급:", "시간당", "Wage", "wage", "benefits", "bonus", "Bonus", "overtime"]
+deny_context = ["최저임금", "벌금", "과태료"]
+window = 40
+
+# ───────── 이름 (양식 키·문장 틀) ─────────
+
+[[pattern]]
+id = "name_key_ko"
+label = "NAME"
+regex = '(?:성\s?명|대\s?표\s?자|예금주|비상연락처|사용자\s?:|근로자\s?:)\s*[:：]?\s*(?P<v>[가-힣]{2,4})'
+group = "v"
+digit_boundary = false
+
+[[pattern]]
+id = "name_minor_consent"
+label = "NAME"
+regex = '연소근로자\s+(?P<v>[가-힣]{2,4}?)(?:가|이)\s'
+group = "v"
+digit_boundary = false
+
+[[pattern]]
+id = "name_guardian_sign"
+label = "NAME"
+regex = '친권자\(후견인\)\s+(?P<v>[가-힣]{2,4})\s*\((?:인|서명)'
+group = "v"
+digit_boundary = false
+
+[[pattern]]
+id = "name_key_en"
+label = "NAME"
+regex = '(?:Name of the employe[er]?|Name|근로자\s?[:：]|사용자\s?[:：])\s*[:：]?\s*(?P<v>[A-Z][A-Z.\x27-]+(?:\s[A-Z][A-Z.\x27-]+){0,4})'
+group = "v"
+digit_boundary = false
+
+[[pattern]]
+id = "name_key_en_ko"
+label = "NAME"
+regex = 'Name of the employe[er]?\s*[:：]?\s*(?P<v>[가-힣]{2,4})'
+group = "v"
+digit_boundary = false
+
+[[pattern]]
+id = "name_party_clause"
+label = "NAME"
+regex = '과\(와\)\s*(?P<v>[^\s(][^(\n]{0,40}?)\s*\(이하'
+group = "v"
+digit_boundary = false
+
+# ───────── 주소 ─────────
+
+[[pattern]]
+id = "address_ko"
+label = "ADDRESS"
+regex = '(?:서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시|전남광주통합특별시|경기도|강원특별자치도|강원도|충청북도|충청남도|전북특별자치도|전라북도|전라남도|경상북도|경상남도|제주특별자치도|서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주)\s+(?:[가-힣]+(?:시|군|구)\s+){0,2}(?:[가-힣0-9]+(?:읍|면)\s+)?[가-힣0-9.]+(?:로|길)\s*[0-9]+(?:-[0-9]+)?(?:,\s*[^\n\t()]{1,25})?(?:\s*\([^)\n]{1,40}\))?'
+digit_boundary = false
+
+[[pattern]]
+id = "address_home"
+label = "ADDRESS"
+regex = '(?:Address\s?\(Home Country\)|본국\s?주소)\s*[:：]?\s*(?P<v>[^\n\t]{3,80})'
+group = "v"
+digit_boundary = false
+
+# ───────── 이름 오탐 거르기 ─────────
+# NER·규칙이 이름으로 잡은 문자열(공백 제외)이 이 단어면 버림 — 양식 고정 문구 (개발용 세트 확인)
+[name_filter]
+stopwords = [
+  "근무장소", "기타", "제수당", "연락처", "연락", "주소", "임금", "소정", "소정근로", "연소근로", "연소근로자", "연소근",
+  "동의서", "인적사항", "별지", "백상지", "대표", "대표자", "회사명", "성명", "생년월일", "가사도우미", "농번기", "성어기",
+  "사업주", "근로자", "사용자", "친권자", "후견인", "예금주", "비상연락처", "사업체명", "와의", "Birth", "Goshiwans",
+]
+
+# ───────── 필드 영역 마스킹 (이미지·PDF) ─────────
+# 이 키로 시작하는 줄의 값 칸 전체를 가린다 — OCR이 값을 틀리게 읽어도 칸은 가려짐 (ISSUE-002·003, 개발용 세트로 확인).
+# 공백 무시 비교, 줄 앞 8글자 안. 값이 개인정보가 아닌 키(사업체명·회사 전화·사업자등록번호 칸 등)는 넣지 않는다
+# label = 값 칸의 라벨: 마스킹 정책([policy] off)을 따르고, 오탐을 라벨별로 센다.
+# 칸에 값이 여럿이면 앞 값의 라벨 (비상연락처 = "이름 (관계) 전화" → NAME. 전화는 규칙 탐지가 따로 가림)
+[fields]
+keys = [
+  { key = "성명", label = "NAME" },
+  { key = "주소", label = "ADDRESS" },
+  { key = "연락처", label = "PHONE" },
+  { key = "주민등록번호", label = "RRN" },
+  { key = "외국인등록번호", label = "FRN" },
+  { key = "여권번호", label = "PASSPORT" },
+  { key = "생년월일", label = "BIRTH_DATE" },
+  { key = "출생일", label = "BIRTH_DATE" },
+  { key = "생일", label = "BIRTH_DATE" },
+  { key = "생년", label = "BIRTH_DATE" },
+  { key = "운전면허번호", label = "DRIVER_LICENSE" },
+  { key = "이메일", label = "EMAIL" },
+  { key = "급여계좌", label = "ACCOUNT" },
+  { key = "예금주", label = "NAME" },
+  { key = "비상연락처", label = "NAME" },
+  { key = "사번", label = "EMP_ID" },
+  { key = "대표자", label = "NAME" },
+  { key = "Name of the employee", label = "NAME" },
+  { key = "Name of the employer", label = "NAME" },
+  { key = "Birthdate", label = "BIRTH_DATE" },
+  { key = "Address(Home Country)", label = "ADDRESS" },
+  { key = "본국주소", label = "ADDRESS" },
+  { key = "Address in Korea", label = "ADDRESS" },
+  { key = "Phone in Korea", label = "PHONE" },
+  { key = "Alien Registration No.", label = "FRN" },
+  { key = "Passport No.", label = "PASSPORT" },
+  # 0.2.0 급여 칸 — 양식 급여 줄 머리만 (개발용 세트에서 이 키로 시작하는 줄은 모두 급여 줄).
+  # "임금"·"급여"처럼 넓은 키는 특약 문장 전체를 가리고, "식대"는 하드네거티브 문장(식대 비과세)과 겹쳐 뺀다
+  { key = "월(일, 시간)급", label = "SALARY" },
+  { key = "시간(일, 월)급", label = "SALARY" },
+  { key = "월 통상임금", label = "SALARY" },
+  { key = "기본급", label = "SALARY" },
+  { key = "고정적 수당", label = "SALARY" },
+  { key = "상여금", label = "SALARY" },
+  { key = "기타급여", label = "SALARY" },
+  { key = "기타 제수당", label = "SALARY" },
+  { key = "시간외 근로수당", label = "SALARY" },
+  { key = "야간 근로수당", label = "SALARY" },
+  { key = "휴일 근로수당", label = "SALARY" },
+  { key = "수습기간 중 임금", label = "SALARY" },
+  { key = "직책수당", label = "SALARY" },
+  { key = "가족수당", label = "SALARY" },
+  { key = "자격수당", label = "SALARY" },
+  { key = "교통비", label = "SALARY" },
+  { key = "월급", label = "SALARY" },
+]
+
+# ───────── SLM 트리거 (이 단어가 있는 청크만 SLM에 보냄) ─────────
+# 2단계 초안 assets/clauses/slm_triggers_draft.txt와 같은 목록 (초안은 문장 풀 검사용으로 남김)
+[slm]
+triggers = [
+  "질병", "질환", "치료", "진단", "장애", "임신", "출산", "투석", "수술", "입원", "통원", "복용", "요양",
+  "노동조합", "노조", "조합원", "파업", "쟁의",
+  "전과", "벌금", "범죄", "형사", "징역", "집행유예", "보호관찰",
+  "종교", "신자", "신앙", "교회", "성당", "사찰", "예배",
+  "당원", "정당", "선거", "정치",
+  # 개발용 세트 트리거 누락 사례로 보강 (2026-11-08) — 일반 단어만
+  "건강", "검진", "소견", "혐의", "기소", "재판", "지부", "지회", "연대", "교섭",
+]
+# SLM이 이 단어만 돌려주면 버림 (일반 명사 — 특정 민감정보가 아님)
+generic = ["종교", "질병", "질환", "장애", "장애인", "노조", "노동조합", "조합원", "범죄", "범죄경력", "전과", "정당", "당원", "신자", "건강", "치료"]
+
+# ───────── 서명란 ─────────
+[signature]
+# 앞에서부터 우선. 도장이 앵커 글자를 덮어 OCR이 일부만 읽는 경우를 위해 조각도 둠 (개발용 세트 확인)
+anchors = ["(서명 또는 인)", "(서명)", "(인)", "(signature)", "(Signature)", "또는 인)", "서명", "signature"]
+# 이 키 뒤 값이 OCR에서 비어 있으면(손글씨·도장에 가려 못 읽음) 키 오른쪽 칸을 가린다
+# label은 [fields]와 같음 (마스킹 정책·오탐 라벨별 집계)
+empty_value_keys = [
+  # 0.2.0: 필드 영역 키 전부(라벨 같음) + 0.1.0의 서명 줄 머리(근로자·사용자·친권자). 다른 키로 끝나는 키를 앞에 (처음 맞는 키의 라벨)
+  { key = "출생일", label = "BIRTH_DATE" },
+  { key = "비상연락처", label = "NAME" },
+  { key = "본국주소", label = "ADDRESS" },
+  { key = "성명", label = "NAME" },
+  { key = "주소", label = "ADDRESS" },
+  { key = "연락처", label = "PHONE" },
+  { key = "주민등록번호", label = "RRN" },
+  { key = "외국인등록번호", label = "FRN" },
+  { key = "여권번호", label = "PASSPORT" },
+  { key = "생년월일", label = "BIRTH_DATE" },
+  { key = "생일", label = "BIRTH_DATE" },
+  { key = "생년", label = "BIRTH_DATE" },
+  { key = "운전면허번호", label = "DRIVER_LICENSE" },
+  { key = "이메일", label = "EMAIL" },
+  { key = "급여계좌", label = "ACCOUNT" },
+  { key = "예금주", label = "NAME" },
+  { key = "사번", label = "EMP_ID" },
+  { key = "대표자", label = "NAME" },
+  { key = "Name of the employee", label = "NAME" },
+  { key = "Name of the employer", label = "NAME" },
+  { key = "Birthdate", label = "BIRTH_DATE" },
+  { key = "Address(Home Country)", label = "ADDRESS" },
+  { key = "Address in Korea", label = "ADDRESS" },
+  { key = "Phone in Korea", label = "PHONE" },
+  { key = "Alien Registration No.", label = "FRN" },
+  { key = "Passport No.", label = "PASSPORT" },
+  { key = "월(일, 시간)급", label = "SALARY" },
+  { key = "시간(일, 월)급", label = "SALARY" },
+  { key = "월 통상임금", label = "SALARY" },
+  { key = "기본급", label = "SALARY" },
+  { key = "고정적 수당", label = "SALARY" },
+  { key = "상여금", label = "SALARY" },
+  { key = "기타급여", label = "SALARY" },
+  { key = "기타 제수당", label = "SALARY" },
+  { key = "시간외 근로수당", label = "SALARY" },
+  { key = "야간 근로수당", label = "SALARY" },
+  { key = "휴일 근로수당", label = "SALARY" },
+  { key = "수습기간 중 임금", label = "SALARY" },
+  { key = "직책수당", label = "SALARY" },
+  { key = "가족수당", label = "SALARY" },
+  { key = "자격수당", label = "SALARY" },
+  { key = "교통비", label = "SALARY" },
+  { key = "월급", label = "SALARY" },
+  { key = "근로자", label = "NAME" },
+  { key = "사용자", label = "NAME" },
+  { key = "친권자(후견인)", label = "NAME" },
+]
+# 앵커("(서명)")가 도장·서명에 가려 안 읽혀도 이 머리로 시작하는 줄은 서명 줄로 본다 (줄 끝 = 앵커)
+sign_line_keys = ["성명", "근로자:", "사용자:", "친권자(후견인)", "대표자"]
+worker = ["근로자", "Employee", "연소근로자"]
+employer = ["사업주", "대표자", "사용자", "Employer", "사업체명"]
+guardian = ["친권자", "후견인"]
+lines_above = 3
+
+# ───────── 마스킹 정책 ─────────
+# 고유식별정보(RRN·FRN·PASSPORT·DRIVER_LICENSE)는 여기서 끌 수 없음 (앱이 거부)
+[policy]
+off = []  # 0.2.0: SALARY 켬
+# 같은 값 전파: 최소 길이는 0.1.0과 같음. SALARY는 급여 문맥(salary_amount의 need, 값 앞 deny)이 있는 줄로만 전파
+# (끄면 한·영 중복·수습 재기재 금액을 놓치고, 다 켜면 벌금·식대 문장으로 퍼짐 — ISSUE-009)
+propagate_min_chars = 3
+no_propagate = []
+propagate_need_context = ["SALARY"]
+signature = { worker = true, guardian = true, employer = false, unknown = true }

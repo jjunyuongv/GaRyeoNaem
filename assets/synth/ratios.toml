@@ -199,3 +199,36 @@ note = "텍스트 세트: 회사 추가 항목을 붙인 국내 양식(A·B·E·
 arbitrary = true
 used_by = ["doc:dataset"]
 weights = { yes = 0.3, no = 0.7 }
+
+# ───────── 개발용 변형 (synth --variants, 규칙 팩 0.2.0 확인용 — 2026-11-14) ─────────
+# 끄면 쓰지 않는다 (기존 세트·시드 재현성 유지). 개발용 세트에만 쓴다.
+
+[ratio.variant_rrn_mask]
+note = "변형 세트 회사 추가 항목 주민·외국인등록번호 가림: 안 가림 / 뒤 6자리 / 뒤 7자리 / 일(DD)+뒤 6자리 / 월일+뒤 7자리"
+arbitrary = true
+used_by = ["doc:variants"]
+weights = { full = 0.2, tail6 = 0.2, tail7 = 0.2, day_tail = 0.2, mmdd_tail7 = 0.2 }
+
+[ratio.variant_mask_char]
+note = "변형 세트 가림 문자: * / X / x / ● / ○ / #"
+arbitrary = true
+used_by = ["doc:variants"]
+weights = { star = 0.3, upper_x = 0.15, lower_x = 0.1, black_circle = 0.2, white_circle = 0.1, hash = 0.15 }
+
+[ratio.variant_birth_key]
+note = "변형 세트 회사 추가 항목 생년월일 키"
+arbitrary = true
+used_by = ["doc:variants"]
+weights = { "생년월일" = 0.25, "출생일" = 0.25, "생일" = 0.25, "생년" = 0.25 }
+
+[ratio.variant_birth_format]
+note = "변형 세트 날짜 형식 (생년월일·하드네거티브 날짜): YYYY.MM.DD / YYYY-M-D / YYYY년 M월 D일 / YY.MM.DD / YYMMDD"
+arbitrary = true
+used_by = ["doc:variants"]
+weights = { dot = 0.2, dash_short = 0.2, korean = 0.2, yy_dot = 0.2, yymmdd = 0.2 }
+
+[ratio.variant_clause]
+note = "변형 세트 특약에 변형 문장(dev_variants.jsonl) 1~2개를 넣는 문서 비율"
+arbitrary = true
+used_by = ["doc:variants"]
+weights = { yes = 0.8, no = 0.2 }

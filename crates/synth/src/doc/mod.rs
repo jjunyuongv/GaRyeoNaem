@@ -8,6 +8,7 @@
 
 pub mod assemble;
 pub mod values;
+mod variants;
 
 use std::path::Path;
 
@@ -17,7 +18,8 @@ use pii_core::{
 use rand::Rng;
 
 use crate::clauses::{
-    ClauseError, GeneralClause, HardNegativeClause, SensitiveClause, SensitiveValue, load_jsonl,
+    ClauseError, GeneralClause, HardNegativeClause, SensitiveClause, SensitiveValue, VariantClause,
+    load_jsonl,
 };
 use crate::fake::data::{DataError, FakeData};
 use crate::fake::{FakeError, pick_weighted, ratio_weights};
@@ -52,6 +54,8 @@ pub struct SynthConfig {
     pub sensitive: Vec<SensitiveClause>,
     pub values: Vec<SensitiveValue>,
     pub negatives: Vec<HardNegativeClause>,
+    /// 개발용 변형 문장 (`--variants`에서만 씀)
+    pub variants: Vec<VariantClause>,
 }
 
 impl SynthConfig {
@@ -72,6 +76,7 @@ impl SynthConfig {
             sensitive: load_jsonl(&clauses.join("sensitive.jsonl"))?,
             values: load_jsonl(&clauses.join("sensitive_values.jsonl"))?,
             negatives: load_jsonl(&clauses.join("hard_negatives.jsonl"))?,
+            variants: load_jsonl(&clauses.join("dev_variants.jsonl"))?,
         })
     }
 
@@ -119,6 +124,9 @@ pub struct ExtraOptions {
     pub foreign_worker: bool,
     /// 추가 항목에 운전면허번호 (원래는 물류·건설 업종만)
     pub driver_license: bool,
+    /// 개발용 변형 (규칙 팩 0.2.0 확인용, `synth --variants`): 부분 가림 주민·외국인등록번호, 생년월일 키·날짜 형식 변형,
+    /// 특약에 변형 문장(`dev_variants.jsonl`). 끄면 난수를 더 쓰지 않아 기존 시드 결과가 그대로
+    pub variants: bool,
 }
 
 /// 필드 종류

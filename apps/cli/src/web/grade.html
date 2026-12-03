@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>가려냄 사람 채점</title>
+<style>
+:root {
+  --bg: #f5f6f8; --panel: #ffffff; --panel2: #f1f3f6; --line: #e3e6ec; --line2: #cfd4dc; --text: #171a1f; --sub: #5b6472;
+  --accent: #2457d6; --accent-bg: #e9efff; --on-accent: #ffffff; --stage: #dfe2e8; --warn: #a14a05; --warn-bg: #fff3e2;
+  --miss: #d92d20; --miss-bg: #feeceb; --ok: #17804f; --ok-bg: #e3f5ea; --wrong: #7c3aed; --wrong-bg: #f1eafe;
+  --wide: #b45309; --wide-bg: #fdf1dc; --rect: #2457d6; --todo: #c5cad3;
+  --shadow: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  --r: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1114; --panel: #181b20; --panel2: #20242b; --line: #2b3038; --line2: #3a404a; --text: #eceef1; --sub: #a3a9b4;
+    --accent: #7aa5ff; --accent-bg: #1c2a47; --on-accent: #0b1220; --stage: #090a0c; --warn: #ffb066; --warn-bg: #36230f;
+    --miss: #ff7a72; --miss-bg: #3a1a18; --ok: #4fcb92; --ok-bg: #13301f; --wrong: #c29bff; --wrong-bg: #2b1d45;
+    --wide: #f3b24b; --wide-bg: #38290e; --rect: #7aa5ff; --todo: #4a515c;
+    --shadow: 0 1px 2px rgba(0,0,0,.4);
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.5 "Pretendard", "Malgun Gothic", "맑은 고딕", system-ui, sans-serif; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border: 1px solid var(--line2); background: var(--panel); border-radius: var(--r); padding: 0 12px; white-space: nowrap; font-size: 13px; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; padding: 0 14px; }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+button.ghost { border-color: transparent; background: transparent; color: var(--sub); }
+button.ghost:hover:not(:disabled) { background: var(--panel2); border-color: transparent; color: var(--text); }
+button.icon { width: 32px; padding: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+select { height: 36px; border: 1px solid var(--line2); background: var(--panel); border-radius: var(--r); padding: 0 10px; min-width: 0; width: 100%; font-size: 13px; cursor: pointer; }
+h1, h2 { margin: 0; font-weight: 600; }
+kbd { display: inline-block; min-width: 18px; text-align: center; background: var(--panel); color: var(--sub); border: 1px solid var(--line2); border-bottom-width: 2px; padding: 0 4px; border-radius: 4px; font: 11px/1.5 ui-monospace, Consolas, monospace; }
+code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; font: 12px ui-monospace, Consolas, monospace; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+#app { display: grid; grid-template-columns: 348px 1fr; grid-template-rows: minmax(0, 1fr); height: 100%; overflow: hidden; }
+@media (max-width: 1180px) { #app { grid-template-columns: 300px 1fr; } }
+
+/* ── 옆 칸 ── */
+#side { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand .logo { width: 32px; height: 32px; border-radius: 8px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; }
+.brand h1 { font-size: 16px; line-height: 1.2; }
+.brand p { margin: 0; color: var(--sub); font-size: 12px; }
+#side section > h2 { font-size: 12px; color: var(--sub); margin-bottom: 8px; letter-spacing: .02em; display: flex; align-items: baseline; gap: 6px; }
+#side section > h2 small { font-weight: 400; font-size: 12px; }
+.note { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; font-size: 12px; color: var(--sub); }
+.note p { margin: 2px 0 0; flex-basis: 100%; word-break: break-all; }
+.chip { background: var(--panel2); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+
+.prog { background: var(--panel2); border-radius: 10px; padding: 12px; }
+.prog-top { display: flex; align-items: baseline; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.prog-top b { font-size: 26px; line-height: 1.1; font-weight: 700; }
+.prog-top span { color: var(--sub); font-size: 13px; }
+.prog-top em { font-style: normal; font-weight: 600; color: var(--accent); font-size: 14px; }
+.bar { display: flex; height: 8px; border-radius: 999px; background: var(--todo); overflow: hidden; margin: 10px 0 12px; }
+.bar i { display: block; height: 100%; transition: width .25s ease-out; }
+.bar .ok { background: var(--ok); } .bar .bad { background: var(--miss); }
+.rate { display: grid; grid-template-columns: 1fr auto; align-items: baseline; border-top: 1px solid var(--line); padding-top: 10px; }
+.rate span { font-size: 13px; }
+.rate b { font-size: 20px; color: var(--ok); font-variant-numeric: tabular-nums; }
+.rate small { grid-column: 1 / -1; color: var(--sub); font-size: 12px; }
+.kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.kinds > div { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; position: relative; overflow: hidden; }
+.kinds > div::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--c); }
+.kinds b { display: block; font-size: 20px; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--c); }
+.kinds .zero b { color: var(--sub); }
+.kinds span { color: var(--sub); font-size: 12px; white-space: nowrap; }
+.miss { --c: var(--miss); --cb: var(--miss-bg); } .wrong { --c: var(--wrong); --cb: var(--wrong-bg); } .wide { --c: var(--wide); --cb: var(--wide-bg); }
+
+#filter { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#filter button { justify-content: flex-start; height: 36px; padding: 0 10px; }
+#filter button b { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+.dot { width: 10px; height: 10px; border-radius: 3px; flex: none; border: 1.5px solid var(--todo); }
+.dot.all { border-radius: 50%; border-color: var(--sub); }
+.dot.ok { background: var(--ok); border-color: var(--ok); }
+.dot.bad { border-color: var(--miss); background: radial-gradient(circle, var(--panel) 0 2px, var(--miss) 2.5px); }
+
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { padding: 6px 4px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--line); }
+th { color: var(--sub); font-weight: 400; white-space: nowrap; padding-top: 0; }
+th i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; background: var(--c); margin-right: 3px; }
+th:first-child, td:first-child { text-align: left; word-break: break-all; padding-left: 8px; }
+td:last-child, th:last-child { padding-right: 8px; }
+tbody tr { cursor: pointer; transition: background-color .15s; }
+tbody tr:hover { background: var(--panel2); }
+tbody tr.on { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+tbody tr.on td:first-child { color: var(--accent); font-weight: 600; }
+td.miss, td.wrong, td.wide { color: var(--c); font-weight: 600; }
+td.zero { color: var(--todo); }
+.mb { height: 3px; border-radius: 2px; background: var(--todo); margin-top: 4px; overflow: hidden; display: flex; }
+.mb i { height: 100%; } .mb .ok { background: var(--ok); } .mb .bad { background: var(--miss); }
+
+details.help { border: 1px solid var(--line); border-radius: 10px; font-size: 12px; color: var(--sub); }
+details.help summary { cursor: pointer; padding: 8px 12px; font-weight: 600; color: var(--text); border-radius: 10px; }
+details.help ul { margin: 0; padding: 0 12px 10px 28px; }
+details.help li { margin: 4px 0; }
+details.help b { color: var(--text); }
+
+/* ── 본문 ── */
+#main { display: flex; flex-direction: column; min-width: 0; height: 100%; }
+#top { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#top .ttl { font-weight: 700; font-size: 16px; line-height: 1.3; }
+#top .sub { color: var(--sub); font-size: 12px; word-break: break-all; }
+.grow { flex: 1; }
+.pager { display: flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; font-size: 13px; }
+.pager span { min-width: 64px; text-align: center; }
+.tag { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel2); color: var(--sub); }
+.tag:empty { display: none; }
+.tag.ok { background: var(--ok-bg); color: var(--ok); }
+.tag.bad { background: var(--miss-bg); color: var(--miss); }
+.tag svg.ic { width: 14px; height: 14px; }
+.banner { background: var(--warn-bg); color: var(--warn); padding: 6px 16px; font-size: 12px; border-bottom: 1px solid var(--line); }
+
+#bar2 { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 6px 16px; font-size: 12px; color: var(--sub); background: var(--panel); border-bottom: 1px solid var(--line); }
+.lbl { font-size: 12px; color: var(--sub); }
+.seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--panel2); border-radius: 10px; }
+.seg button { height: 28px; border-color: transparent; background: transparent; border-radius: 8px; padding: 0 10px; }
+.seg button.icon { width: 28px; padding: 0; }
+.seg button:hover:not(:disabled) { background: var(--panel); border-color: transparent; }
+.seg button.on { background: var(--panel); box-shadow: var(--shadow); color: var(--text); border-color: transparent; }
+.tool i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.tool kbd { margin-left: 2px; }
+.seg .tool.on { background: var(--cb); color: var(--c); box-shadow: inset 0 0 0 1.5px var(--c); font-weight: 600; }
+#zFit { min-width: 52px; font-variant-numeric: tabular-nums; }
+#bRects i { width: 14px; height: 10px; border: 1.5px dashed var(--rect); border-radius: 2px; }
+#bRects:not(.on) { color: var(--sub); } #bRects:not(.on) i { border-color: var(--todo); }
+.save { display: inline-flex; align-items: center; gap: 6px; }
+.save::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--todo); }
+.save:empty::before { display: none; }
+.save.saved::before { background: var(--ok); }
+.save.saving::before { background: var(--wide); }
+.save.err { color: var(--miss); font-weight: 600; } .save.err::before { background: var(--miss); }
+
+#stage { position: relative; flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); overflow: hidden; gap: 1px; background: var(--line2); min-height: 0; }
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--stage); }
+.pane > header { display: flex; align-items: center; gap: 8px; padding: 6px 16px; font-size: 13px; font-weight: 600; background: var(--panel2); border-bottom: 1px solid var(--line); }
+.pane > header small { font-weight: 400; color: var(--sub); font-size: 12px; }
+.scroll { flex: 1; overflow: auto; padding: 16px; }
+.sheet { position: relative; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 4px 14px rgba(0,0,0,.14); margin: 0 auto; }
+.sheet img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+.sheet svg { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+svg rect { vector-effect: non-scaling-stroke; }
+svg .m { fill: none; stroke: #2457d6; stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+svg .k { stroke-width: 2; cursor: pointer; }
+svg .k.miss { stroke: #d92d20; fill: rgba(217,45,32,.20); }
+svg .k.wrong { stroke: #7c3aed; fill: rgba(124,58,237,.22); }
+svg .k.wide { stroke: #d97706; fill: rgba(217,119,6,.24); }
+svg .k.sel { stroke-width: 4; }
+svg .k.tmp { stroke-dasharray: 6 4; pointer-events: none; }
+svg .del { cursor: pointer; }
+svg .del circle { fill: #171a1f; stroke: #fff; vector-effect: non-scaling-stroke; stroke-width: 1.5; }
+svg .del path { stroke: #fff; vector-effect: non-scaling-stroke; stroke-width: 2; fill: none; }
+#hint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: min(720px, 90%); z-index: 2; pointer-events: none; background: rgba(23,26,31,.92); color: #fff; font-size: 13px; padding: 6px 14px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.25); text-align: center; }
+#hint:empty { display: none; }
+#empty { grid-column: 1 / -1; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 32px; overflow: auto; }
+#empty > div { max-width: 640px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px 28px; box-shadow: var(--shadow); }
+#empty h2 { font-size: 18px; margin-bottom: 8px; }
+#empty p { color: var(--sub); margin: 8px 0; }
+#empty pre { background: var(--panel2); border-radius: 8px; padding: 12px; overflow-x: auto; font: 12px/1.6 ui-monospace, Consolas, monospace; }
+
+#map { background: var(--panel); border-top: 1px solid var(--line); padding: 8px 16px 10px; }
+.maphead { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--sub); margin-bottom: 6px; }
+.maphead b { color: var(--text); font-weight: 600; }
+.maphead span { display: inline-flex; align-items: center; gap: 5px; }
+#chips { display: flex; flex-wrap: wrap; gap: 3px; max-height: 76px; overflow-y: auto; padding: 3px; margin: -3px; }
+#chips button { width: 14px; height: 14px; min-width: 0; padding: 0; border-radius: 3px; border: 1.5px solid var(--todo); background: transparent; transition: none; }
+#chips button:hover { transform: scale(1.25); border-color: var(--accent); }
+#chips button.ok { background: var(--ok); border-color: var(--ok); }
+#chips button.bad { border-color: var(--miss); background: radial-gradient(circle, var(--panel) 0 2px, var(--miss) 2.5px); }
+#chips button.cur { outline: 2px solid var(--accent); outline-offset: 1px; }
+#chips .gap { width: 6px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h3"/><rect x="13" y="11" width="4" height="2.5" fill="currentColor" stroke="none"/><path d="M8 16h8"/></svg></div>
+      <div>
+        <h1>가려냄 사람 채점</h1>
+        <p>원본과 가린 결과를 나란히 보고 틀린 곳을 표시합니다</p>
+      </div>
+    </div>
+
+    <section>
+      <h2><label for="runSel">채점할 실행</label></h2>
+      <select id="runSel"></select>
+      <div class="note" id="runNote"></div>
+    </section>
+
+    <section>
+      <h2>진행</h2>
+      <div id="stats"></div>
+    </section>
+
+    <section>
+      <h2>볼 쪽 고르기</h2>
+      <div id="filter">
+        <button data-f="all" class="on"><i class="dot all"></i>전체<b></b></button>
+        <button data-f="todo"><i class="dot"></i>안 본 쪽<b></b></button>
+        <button data-f="bad"><i class="dot bad"></i>틀린 쪽<b></b></button>
+        <button data-f="ok"><i class="dot ok"></i>문제 없는 쪽<b></b></button>
+      </div>
+    </section>
+
+    <section>
+      <h2>양식별 결과 <small>줄을 누르면 그 양식만 봅니다</small></h2>
+      <table>
+        <thead><tr><th>양식</th><th title="확인한 쪽 / 전체 쪽">확인</th><th title="확인한 쪽 가운데 표시가 하나도 없는 쪽의 비율">문제 없음</th><th class="miss" title="못 가림"><i></i>못</th><th class="wrong" title="잘못 가림"><i></i>잘못</th><th class="wide" title="너무 넓게 가림"><i></i>넓게</th></tr></thead>
+        <tbody id="forms"></tbody>
+      </table>
+    </section>
+
+    <details class="help">
+      <summary>쓰는 법과 단축키</summary>
+      <ul>
+        <li>틀린 곳을 <b>드래그</b>하면 지금 고른 종류로 표시합니다. 원본과 가린 결과 어느 쪽에서 그려도 됩니다.</li>
+        <li><kbd>1</kbd> 못 가림 · <kbd>2</kbd> 잘못 가림 · <kbd>3</kbd> 너무 넓게 가림</li>
+        <li>잘못 가림·너무 넓게 가림은 파란 점선(가린 자리)을 <b>한 번 누르면</b> 그 자리 그대로 표시합니다.</li>
+        <li>표시를 누르면 선택됩니다. <kbd>Del</kbd>로 지우고 <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>으로 종류를 바꿉니다. <kbd>Ctrl</kbd>+<kbd>Z</kbd>는 마지막 표시를 지웁니다.</li>
+        <li><kbd>Space</kbd> 확인 완료하고 다음 안 본 쪽으로 · <kbd>←</kbd><kbd>→</kbd> 쪽 넘기기</li>
+        <li><kbd>+</kbd><kbd>-</kbd> 확대·축소 · <kbd>0</kbd> 폭 맞춤 · <kbd>H</kbd> 가린 자리 점선 켜고 끄기</li>
+        <li>표시는 바로 저장됩니다. 실행 폴더의 <code>grade_marks.json</code>에 남습니다.</li>
+      </ul>
+    </details>
+  </aside>
+
+  <main id="main">
+    <div id="top">
+      <div>
+        <div class="ttl" id="ttl">불러오는 중…</div>
+        <div class="sub" id="subttl"></div>
+      </div>
+      <span class="tag" id="state"></span>
+      <div class="grow"></div>
+      <div class="pager">
+        <button id="bPrev" class="icon ghost" title="이전 쪽 (←)" aria-label="이전 쪽"><svg class="ic" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <span id="pos">0 / 0</span>
+        <button id="bNext" class="icon ghost" title="다음 쪽 (→)" aria-label="다음 쪽"><svg class="ic" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+      </div>
+      <button id="bClear" class="ghost" title="이 쪽의 표시와 확인 기록을 지웁니다">확인 취소</button>
+      <button id="bDone" class="primary" title="표시가 없으면 문제 없음으로 저장하고 다음 안 본 쪽으로 갑니다 (Space)"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span id="bDoneT">확인 완료</span></button>
+    </div>
+    <div class="banner" id="banner" hidden></div>
+    <div id="bar2">
+      <span class="lbl">표시 종류</span>
+      <div class="seg" id="tools"></div>
+      <div class="seg" role="group" aria-label="확대·축소">
+        <button id="zOut" class="icon" title="축소 (-)" aria-label="축소"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button id="zFit" title="폭 맞춤 (0)">100%</button>
+        <button id="zIn" class="icon" title="확대 (+)" aria-label="확대"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+      </div>
+      <div class="seg"><button id="bRects" class="on" title="가린 자리를 파란 점선으로 표시 (H)"><i></i>가린 자리<kbd>H</kbd></button></div>
+      <span class="grow"></span>
+      <span class="save" id="saveState" role="status"></span>
+    </div>
+    <div id="stage">
+      <section class="pane" id="pO">
+        <header>원본 <small>가리기 전</small></header>
+        <div class="scroll" id="sO"><div class="sheet"><img id="iO" alt="원본 쪽 그림" draggable="false"><svg id="vO" preserveAspectRatio="none"></svg></div></div>
+      </section>
+      <section class="pane" id="pM">
+        <header>가린 결과 <small>가린 뒤</small></header>
+        <div class="scroll" id="sM"><div class="sheet"><img id="iM" alt="가린 쪽 그림" draggable="false"><svg id="vM" preserveAspectRatio="none"></svg></div></div>
+      </section>
+      <div id="empty" hidden></div>
+      <div id="hint" role="status"></div>
+    </div>
+    <div id="map">
+      <div class="maphead"><b>쪽 지도</b><span><i class="dot"></i>안 봄</span><span><i class="dot ok"></i>문제 없음</span><span><i class="dot bad"></i>틀림</span><span class="grow"></span><span>칸을 누르면 그 쪽으로 갑니다</span></div>
+      <div id="chips"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = n => Number(n).toLocaleString("ko-KR");
+const enc = encodeURIComponent;
+
+const KINDS = [
+  { k: "miss", name: "못 가림", tip: "가려야 하는데 보이는 곳" },
+  { k: "wrong", name: "잘못 가림", tip: "가리면 안 되는 곳을 가림" },
+  { k: "wide", name: "너무 넓게 가림", tip: "가린 건 맞지만 옆 글자까지 덮음" },
+];
+const KIND_NAME = Object.fromEntries(KINDS.map(x => [x.k, x.name]));
+/// 상태 꼬리표에 색과 함께 쓰는 그림
+const ICON = {
+  todo: `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>`,
+  ok: `<svg class="ic" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>`,
+  bad: `<svg class="ic" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg>`,
+};
+/// 이보다 많은 쪽은 아래 칸 목록을 그리지 않는다
+const MAX_CHIPS = 4000;
+/// 이보다 짧게 끌면 드래그가 아니라 누른 것으로 본다 (화면 픽셀)
+const CLICK_PX = 5;
+
+let RUNS = [];
+let run = null;        // { key, info, pages, marks }
+let view = [];         // 지금 볼 쪽 번호 목록 (pages 배열의 자리)
+let cur = -1;          // 지금 쪽 번호
+let tool = "miss";
+let sel = -1;          // 선택한 표시의 자리
+let drag = null;       // 그리는 중인 사각형
+let zoom = 1;
+let showRects = true;
+let filter = "all";
+let formFilter = null;
+let saving = Promise.resolve();
+let clearArmed = 0;
+
+const keyOf = p => `${p.doc}#${p.page}`;
+const marksOf = n => run.marks[keyOf(run.pages[n])];
+const boxesOf = n => (marksOf(n) || { boxes: [] }).boxes;
+/// todo(안 봄) / ok(문제 없음) / bad(표시 있음)
+const statusOf = n => { const m = marksOf(n); return !m ? "todo" : m.boxes.length ? "bad" : "ok"; };
+
+async function api(path, opt) {
+  const r = await fetch(path, opt);
+  if (!r.ok) throw new Error(await r.text() || r.statusText);
+  return r.json();
+}
+
+// ── 불러오기 ─────────────────────────────────────────────
+function hashGet() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  return { r: h.get("r"), p: h.get("p") };
+}
+function hashSet() {
+  if (!run) return;
+  history.replaceState(null, "", `#r=${enc(run.key)}&p=${cur}`);
+}
+function startedText(s) {
+  const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d)(\d\d)(\d\d)$/.exec(s || "");
+  return m ? `${m[2]}-${m[3]} ${m[4]}:${m[5]}` : (s || "");
+}
+
+async function loadRuns() {
+  try {
+    RUNS = await api("/api/runs");
+  } catch (e) {
+    showEmpty(`<h2>실행 목록을 읽지 못했습니다</h2><p>${esc(e.message)}</p>`);
+    return;
+  }
+  if (!RUNS.length) {
+    $("#ttl").textContent = "채점할 결과가 없습니다";
+    showEmpty(`<h2>채점할 결과 폴더가 없습니다</h2>
+      <p>먼저 문서를 가려서 결과 폴더를 만듭니다. 양식마다 하위 폴더를 두면 폴더 이름이 양식 이름이 됩니다.</p>
+      <pre>data\\forms_in\\이력서\\a.pdf
+data\\forms_in\\주민등록등본\\b.jpg
+
+target\\release\\pii-mask.exe mask-files --input data\\forms_in --out data\\test_forms_v1 --note "무엇을 바꿨는지"</pre>
+      <p>정답 라벨이 있는 세트는 <code>run-images --masked-out data\\test_이름 --masked-jpg</code> 결과도 그대로 읽습니다.</p>`);
+    return;
+  }
+  $("#runSel").innerHTML = RUNS.map(r =>
+    `<option value="${esc(r.key)}">${esc(r.key)} · ${esc(startedText(r.started))} · 확인 ${num(r.checked)}/${num(r.pages)}</option>`).join("");
+  const want = hashGet();
+  const first = RUNS.find(r => r.key === want.r) || RUNS[0];
+  $("#runSel").value = first.key;
+  await loadRun(first.key, want.r === first.key ? Number(want.p) : NaN);
+}
+
+async function loadRun(key, page) {
+  try {
+    run = await api(`/api/runs/${enc(key)}`);
+  } catch (e) {
+    run = null;
+    showEmpty(`<h2>실행을 읽지 못했습니다</h2><p>${esc(e.message)}</p>`);
+    return;
+  }
+  formFilter = null; filter = "all"; sel = -1; drag = null;
+  document.querySelectorAll("#filter button").forEach(b => b.classList.toggle("on", b.dataset.f === "all"));
+  const i = run.info;
+  $("#runNote").innerHTML = `<span class="chip">규칙 팩 ${esc(i.pack || "-")}</span>${i.slm ? "" : `<span class="chip">SLM 끔</span>`}`
+    + `<span class="chip">${esc(startedText(i.started))}</span>${i.note ? `<p>${esc(i.note)}</p>` : ""}`;
+  const b = $("#banner");
+  b.hidden = i.state === "done";
+  b.textContent = "아직 돌고 있는 실행입니다. 화면을 새로 고치면 끝난 쪽이 더 보입니다.";
+  buildView();
+  const start = Number.isInteger(page) && page >= 0 && page < run.pages.length ? page : firstTodo(-1);
+  go(start >= 0 ? start : (view[0] ?? -1));
+  renderSide();
+}
+
+function buildView() {
+  view = [];
+  run.pages.forEach((p, n) => {
+    if (formFilter !== null && p.form !== formFilter) return;
+    if (filter !== "all" && statusOf(n) !== filter) return;
+    view.push(n);
+  });
+  renderChips();
+}
+
+/// `after` 다음부터 찾은 첫 안 본 쪽 (없으면 앞에서부터, 그래도 없으면 -1)
+function firstTodo(after) {
+  const at = view.indexOf(after);
+  const order = view.slice(at + 1).concat(view.slice(0, at + 1));
+  const n = order.find(n => statusOf(n) === "todo");
+  return n === undefined ? -1 : n;
+}
+
+// ── 옆 칸: 진행·양식별 표 ────────────────────────────────
+function tally(pages) {
+  const t = { pages: 0, checked: 0, ok: 0, miss: 0, wrong: 0, wide: 0 };
+  for (const n of pages) {
+    t.pages++;
+    const m = marksOf(n);
+    if (!m) continue;
+    t.checked++;
+    if (!m.boxes.length) t.ok++;
+    for (const b of m.boxes) t[b.kind]++;
+  }
+  return t;
+}
+const pct = (k, n) => n ? Math.round(100 * k / n) + "%" : "-";
+/// 막대 한 칸의 너비 (전체 쪽 가운데 몇 %)
+const share = (k, n) => `${n ? (100 * k / n).toFixed(2) : 0}%`;
+
+function renderSide() {
+  if (!run) return;
+  const all = run.pages.map((_, n) => n);
+  const t = tally(all);
+  const bad = t.checked - t.ok;
+  $("#stats").innerHTML = `
+    <div class="prog">
+      <div class="prog-top"><div><b>${num(t.checked)}</b><span> / ${num(t.pages)}쪽 확인</span></div><em>${pct(t.checked, t.pages)}</em></div>
+      <div class="bar" role="img" aria-label="문제 없음 ${t.ok}쪽, 틀림 ${bad}쪽, 안 봄 ${t.pages - t.checked}쪽">
+        <i class="ok" style="width:${share(t.ok, t.pages)}"></i><i class="bad" style="width:${share(bad, t.pages)}"></i></div>
+      <div class="rate"><span>문제 없는 쪽</span><b>${pct(t.ok, t.checked)}</b>
+        <small>${t.checked ? `확인한 ${num(t.checked)}쪽 가운데 ${num(t.ok)}쪽` : "아직 확인한 쪽이 없습니다"}</small></div>
+    </div>
+    <div class="kinds">${KINDS.map(x =>
+      `<div class="${x.k}${t[x.k] ? "" : " zero"}" title="${esc(x.tip)}"><b>${num(t[x.k])}</b><span>${esc(x.name)}</span></div>`).join("")}</div>`;
+  // 볼 쪽 단추의 숫자는 지금 고른 양식 안에서 센다
+  const scope = formFilter === null ? all : all.filter(n => run.pages[n].form === formFilter);
+  const s = tally(scope);
+  const counts = { all: s.pages, todo: s.pages - s.checked, bad: s.checked - s.ok, ok: s.ok };
+  document.querySelectorAll("#filter button").forEach(b => { b.querySelector("b").textContent = num(counts[b.dataset.f]); });
+  const byForm = new Map();
+  run.pages.forEach((p, n) => {
+    if (!byForm.has(p.form)) byForm.set(p.form, []);
+    byForm.get(p.form).push(n);
+  });
+  const cell = (cls, v) => `<td class="${v ? cls : "zero"}">${num(v)}</td>`;
+  const row = (attr, on, name, r) => `<tr ${attr} class="${on ? "on" : ""}"><td>${name}
+      <div class="mb"><i class="ok" style="width:${share(r.ok, r.pages)}"></i><i class="bad" style="width:${share(r.checked - r.ok, r.pages)}"></i></div></td>
+    <td>${num(r.checked)}/${num(r.pages)}</td><td>${pct(r.ok, r.checked)}</td>
+    ${cell("miss", r.miss)}${cell("wrong", r.wrong)}${cell("wide", r.wide)}</tr>`;
+  $("#forms").innerHTML = row(`data-all="1"`, formFilter === null, "전체", t) +
+    [...byForm.keys()].sort((a, b) => a.localeCompare(b, "ko")).map(f =>
+      row(`data-form="${esc(f)}"`, formFilter === f, esc(f), tally(byForm.get(f)))).join("");
+}
+
+function renderChips() {
+  const el = $("#chips");
+  if (view.length > MAX_CHIPS) {
+    el.innerHTML = `<span style="color:var(--sub);font-size:12px">쪽이 ${num(view.length)}개라 칸 목록은 그리지 않습니다. 양식을 골라 줄이면 보입니다.</span>`;
+    return;
+  }
+  let prev = null, h = "";
+  for (const n of view) {
+    const p = run.pages[n];
+    if (prev !== null && prev !== p.doc) h += `<span class="gap"></span>`;
+    prev = p.doc;
+    h += `<button id="c${n}" data-n="${n}" class="${statusOf(n)}${n === cur ? " cur" : ""}" title="${esc(p.form)} · ${esc(p.doc)} ${p.page}쪽"></button>`;
+  }
+  el.innerHTML = h;
+}
+function chipUpdate(n) {
+  const c = document.getElementById("c" + n);
+  if (c) c.className = statusOf(n) + (n === cur ? " cur" : "");
+}
+
+// ── 쪽 보기 ──────────────────────────────────────────────
+function showEmpty(html) {
+  $("#pO").hidden = $("#pM").hidden = true;
+  const e = $("#empty");
+  e.hidden = false;
+  e.innerHTML = `<div>${html}</div>`;
+}
+
+function go(n) {
+  const old = cur;
+  cur = n;
+  sel = -1; drag = null; clearArmed = 0;
+  $("#hint").textContent = "";
+  if (old >= 0) chipUpdate(old);
+  if (!run || n < 0) {
+    $("#ttl").textContent = "볼 쪽이 없습니다";
+    $("#subttl").textContent = "";
+    $("#pos").textContent = "0 / 0";
+    showEmpty(`<h2>이 조건에 맞는 쪽이 없습니다</h2><p>왼쪽에서 "전체"를 고르거나 다른 양식을 누릅니다.</p>`);
+    renderTop();
+    return;
+  }
+  $("#pO").hidden = $("#pM").hidden = false;
+  $("#empty").hidden = true;
+  const p = run.pages[n];
+  const base = `/api/runs/${enc(run.key)}/pages/${n}`;
+  $("#iO").src = `${base}/orig`;
+  $("#iM").src = `${base}/masked`;
+  for (const v of [$("#vO"), $("#vM")]) v.setAttribute("viewBox", `0 0 ${p.width} ${p.height}`);
+  applyZoom();
+  $("#sO").scrollTop = $("#sM").scrollTop = 0;
+  chipUpdate(n);
+  const c = document.getElementById("c" + n);
+  if (c) c.scrollIntoView({ block: "nearest" });
+  renderTop();
+  renderOverlay();
+  hashSet();
+  // 다음 쪽 그림을 미리 받는다
+  const next = view[view.indexOf(n) + 1];
+  if (next !== undefined) for (const w of ["orig", "masked"]) new Image().src = `/api/runs/${enc(run.key)}/pages/${next}/${w}`;
+}
+
+function renderTop() {
+  const has = run && cur >= 0;
+  for (const id of ["bPrev", "bNext", "bDone", "bClear"]) $("#" + id).disabled = !has;
+  const st = $("#state");
+  if (!has) { st.textContent = ""; st.className = "tag"; return; }
+  const p = run.pages[cur];
+  $("#ttl").textContent = `${p.form} · ${p.page}쪽`;
+  $("#subttl").textContent = `${p.doc} · 가린 자리 ${p.rects.length}곳`;
+  $("#pos").textContent = `${view.indexOf(cur) + 1} / ${view.length}`;
+  const s = statusOf(cur);
+  st.className = "tag" + (s === "ok" ? " ok" : s === "bad" ? " bad" : "");
+  st.innerHTML = ICON[s] + (s === "todo" ? "안 봄" : s === "ok" ? "문제 없음" : `표시 ${boxesOf(cur).length}개`);
+  $("#bDoneT").textContent = s === "todo" ? "확인 완료" : "다음 안 본 쪽";
+  $("#bClear").disabled = s === "todo";
+  $("#bClear").textContent = clearArmed ? "한 번 더 누르면 지웁니다" : "확인 취소";
+}
+
+/// 그림 픽셀 / 화면 픽셀
+function pxScale() {
+  const w = $("#vO").getBoundingClientRect().width;
+  return w ? run.pages[cur].width / w : 1;
+}
+
+function renderOverlay() {
+  if (!run || cur < 0) return;
+  const p = run.pages[cur];
+  const boxes = boxesOf(cur);
+  const rc = (r, cls, extra, tip) => `<rect class="${cls}" x="${r[0]}" y="${r[1]}" width="${r[2] - r[0]}" height="${r[3] - r[1]}"${extra || ""}>${tip ? `<title>${esc(tip)}</title>` : ""}</rect>`;
+  let h = "";
+  if (showRects) for (const r of p.rects) h += rc(r, "m");
+  boxes.forEach((b, i) => { h += rc(b.r, `k ${b.kind}${i === sel ? " sel" : ""}`, ` data-i="${i}"`, KIND_NAME[b.kind]); });
+  if (sel >= 0 && boxes[sel]) {
+    const s = pxScale(), [, y0, x1] = boxes[sel].r, q = 4 * s;
+    h += `<g class="del" data-del="1"><title>이 표시 지우기 (Del)</title><circle cx="${x1}" cy="${y0}" r="${10 * s}"/><path d="M${x1 - q} ${y0 - q}L${x1 + q} ${y0 + q}M${x1 + q} ${y0 - q}L${x1 - q} ${y0 + q}"/></g>`;
+  }
+  if (drag) h += rc(norm(drag), `k ${tool} tmp`);
+  $("#vO").innerHTML = h;
+  $("#vM").innerHTML = h;
+}
+
+const norm = d => [Math.min(d.x0, d.x1), Math.min(d.y0, d.y1), Math.max(d.x0, d.x1), Math.max(d.y0, d.y1)];
+
+function applyZoom() {
+  if (!run || cur < 0) return;
+  const p = run.pages[cur];
+  document.querySelectorAll(".sheet").forEach(s => {
+    s.style.width = `${zoom * 100}%`;
+    s.style.aspectRatio = `${p.width} / ${p.height}`;
+  });
+  $("#zFit").textContent = `${Math.round(zoom * 100)}%`;
+}
+function setZoom(z) {
+  zoom = Math.min(4, Math.max(0.5, z));
+  applyZoom();
+  renderOverlay();
+}
+
+// ── 표시 저장 ────────────────────────────────────────────
+function commit(n, boxes) {
+  const k = keyOf(run.pages[n]);
+  if (boxes === null) delete run.marks[k];
+  else run.marks[k] = { boxes, at: (run.marks[k] || {}).at || "" };
+  if (n === cur) { renderTop(); renderOverlay(); }
+  chipUpdate(n);
+  renderSide();
+  const key = run.key, state = $("#saveState");
+  state.textContent = "저장 중…";
+  state.className = "save saving";
+  saving = saving.then(() => api(`/api/runs/${enc(key)}/marks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ n, boxes }),
+  })).then(() => { state.textContent = "저장됨"; state.className = "save saved"; }).catch(e => {
+    state.textContent = `저장하지 못했습니다: ${e.message}`;
+    state.className = "save err";
+  });
+}
+
+function addBox(r, kind) {
+  const boxes = boxesOf(cur).concat([{ r: r.map(Math.round), kind }]);
+  sel = boxes.length - 1;
+  commit(cur, boxes);
+}
+function removeBox(i) {
+  const boxes = boxesOf(cur).filter((_, j) => j !== i);
+  sel = -1;
+  commit(cur, boxes);
+}
+function setTool(k) {
+  tool = k;
+  document.querySelectorAll("#tools button").forEach(b => {
+    b.classList.toggle("on", b.dataset.k === k);
+    b.setAttribute("aria-pressed", b.dataset.k === k);
+  });
+  // 표시를 골라 둔 상태면 그 표시의 종류를 바꾼다
+  const boxes = boxesOf(cur);
+  if (run && cur >= 0 && sel >= 0 && boxes[sel] && boxes[sel].kind !== k) {
+    commit(cur, boxes.map((b, i) => i === sel ? { r: b.r, kind: k } : b));
+  }
+}
+function done() {
+  if (!run || cur < 0) return;
+  if (!marksOf(cur)) commit(cur, []);
+  const n = firstTodo(cur);
+  if (n >= 0) go(n);
+  else $("#hint").textContent = "볼 쪽을 모두 확인했습니다.";
+}
+function step(d) {
+  if (!view.length) return;
+  const at = view.indexOf(cur);
+  const to = at < 0 ? 0 : Math.min(view.length - 1, Math.max(0, at + d));
+  if (view[to] !== cur) go(view[to]);
+}
+
+// ── 그리기 ───────────────────────────────────────────────
+function pointOf(svg, e) {
+  const b = svg.getBoundingClientRect(), p = run.pages[cur];
+  return [
+    Math.min(p.width, Math.max(0, (e.clientX - b.left) / b.width * p.width)),
+    Math.min(p.height, Math.max(0, (e.clientY - b.top) / b.height * p.height)),
+  ];
+}
+/// 이 점을 덮은 가린 자리 가운데 가장 작은 것의 자리 (없으면 -1)
+function rectAt(x, y) {
+  const rs = run.pages[cur].rects;
+  let best = -1, area = Infinity;
+  rs.forEach((r, i) => {
+    const a = (r[2] - r[0]) * (r[3] - r[1]);
+    if (x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3] && a < area) { best = i; area = a; }
+  });
+  return best;
+}
+
+for (const svg of [$("#vO"), $("#vM")]) {
+  svg.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || !run || cur < 0) return;
+    e.preventDefault();
+    if (e.target.closest("[data-del]")) { removeBox(sel); return; }
+    const hit = e.target.closest("rect[data-i]");
+    if (hit) { sel = Number(hit.dataset.i); renderOverlay(); return; }
+    const [x, y] = pointOf(svg, e);
+    sel = -1;
+    drag = { x0: x, y0: y, x1: x, y1: y, cx: e.clientX, cy: e.clientY, moved: false };
+    // 끌다가 그림 밖으로 나가도 이 칸이 계속 받게 한다 (못 잡아도 그리기는 된다)
+    try { svg.setPointerCapture(e.pointerId); } catch (_) { /* 무시 */ }
+    renderOverlay();
+  });
+  svg.addEventListener("pointermove", e => {
+    if (!run || cur < 0) return;
+    const [x, y] = pointOf(svg, e);
+    if (drag) {
+      drag.x1 = x; drag.y1 = y;
+      if (Math.max(Math.abs(e.clientX - drag.cx), Math.abs(e.clientY - drag.cy)) >= CLICK_PX) drag.moved = true;
+      renderOverlay();
+      return;
+    }
+    const i = showRects ? rectAt(x, y) : -1;
+    $("#hint").textContent = i >= 0 ? `가린 까닭: ${run.pages[cur].sources[i] || "기록 없음"}` : "";
+  });
+  svg.addEventListener("pointerup", e => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (d.moved) {
+      const r = norm(d);
+      if (r[2] - r[0] >= 2 && r[3] - r[1] >= 2) { addBox(r, tool); return; }
+    } else if (tool !== "miss") {
+      // 누르기만 했으면 그 자리의 가린 사각형을 그대로 표시한다
+      const i = rectAt(d.x0, d.y0);
+      if (i >= 0) { addBox(run.pages[cur].rects[i], tool); return; }
+    } else if (rectAt(d.x0, d.y0) >= 0) {
+      $("#hint").textContent = "못 가림은 보이는 글자를 드래그해서 표시합니다. 가린 자리를 눌러 표시하려면 2나 3을 먼저 누릅니다.";
+    }
+    renderOverlay();
+  });
+  svg.addEventListener("pointercancel", () => { drag = null; renderOverlay(); });
+  svg.addEventListener("pointerleave", () => { if (!drag) $("#hint").textContent = ""; });
+}
+
+// 두 칸의 스크롤을 같이 움직인다. 값이 다를 때만 옮기니 서로 끝없이 부르지 않는다
+{
+  const sc = [$("#sO"), $("#sM")];
+  sc.forEach((a, i) => a.addEventListener("scroll", () => {
+    const b = sc[1 - i];
+    if (Math.abs(b.scrollTop - a.scrollTop) > 1) b.scrollTop = a.scrollTop;
+    if (Math.abs(b.scrollLeft - a.scrollLeft) > 1) b.scrollLeft = a.scrollLeft;
+  }, { passive: true }));
+}
+
+// ── 단추·키 ──────────────────────────────────────────────
+$("#tools").innerHTML = KINDS.map((x, i) =>
+  `<button class="tool ${x.k}${x.k === tool ? " on" : ""}" data-k="${x.k}" aria-pressed="${x.k === tool}" title="${esc(x.tip)} (${i + 1})"><i></i>${esc(x.name)}<kbd>${i + 1}</kbd></button>`).join("");
+$("#tools").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setTool(b.dataset.k); });
+$("#runSel").addEventListener("change", e => loadRun(e.target.value, NaN));
+$("#filter").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b || !run) return;
+  filter = b.dataset.f;
+  document.querySelectorAll("#filter button").forEach(x => x.classList.toggle("on", x === b));
+  buildView();
+  go(view.includes(cur) ? cur : (view[0] ?? -1));
+});
+$("#forms").addEventListener("click", e => {
+  const tr = e.target.closest("tr");
+  if (!tr || !run) return;
+  formFilter = tr.dataset.all ? null : tr.dataset.form;
+  buildView();
+  renderSide();
+  go(view.includes(cur) ? cur : (view[0] ?? -1));
+});
+$("#chips").addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(Number(b.dataset.n)); });
+$("#bPrev").addEventListener("click", () => step(-1));
+$("#bNext").addEventListener("click", () => step(1));
+$("#bDone").addEventListener("click", done);
+$("#bClear").addEventListener("click", () => {
+  if (!run || cur < 0 || !marksOf(cur)) return;
+  // 표시가 있을 때는 두 번 눌러야 지운다
+  if (boxesOf(cur).length && Date.now() - clearArmed > 3000) { clearArmed = Date.now(); renderTop(); return; }
+  clearArmed = 0; sel = -1;
+  commit(cur, null);
+});
+$("#zIn").addEventListener("click", () => setZoom(zoom * 1.25));
+$("#zOut").addEventListener("click", () => setZoom(zoom / 1.25));
+$("#zFit").addEventListener("click", () => setZoom(1));
+function toggleRects() {
+  showRects = !showRects;
+  $("#bRects").classList.toggle("on", showRects);
+  renderOverlay();
+}
+$("#bRects").addEventListener("click", toggleRects);
+window.addEventListener("resize", renderOverlay);
+
+document.addEventListener("keydown", e => {
+  if ((e.target.matches && e.target.matches("input, select, textarea")) || e.altKey || e.metaKey) return;
+  if (e.ctrlKey) {
+    if (e.key.toLowerCase() === "z" && run && cur >= 0 && boxesOf(cur).length) { e.preventDefault(); removeBox(boxesOf(cur).length - 1); }
+    return;
+  }
+  const k = e.key;
+  if (k === "ArrowLeft") step(-1);
+  else if (k === "ArrowRight") step(1);
+  else if (k === " ") done();
+  else if (k === "1" || k === "2" || k === "3") setTool(KINDS[Number(k) - 1].k);
+  else if ((k === "Delete" || k === "Backspace") && sel >= 0) removeBox(sel);
+  else if (k === "Escape") { sel = -1; drag = null; renderOverlay(); }
+  else if (k === "+" || k === "=") setZoom(zoom * 1.25);
+  else if (k === "-") setZoom(zoom / 1.25);
+  else if (k === "0") setZoom(1);
+  else if (k.toLowerCase() === "h") toggleRects();
+  else return;
+  e.preventDefault();
+});
+
+loadRuns();
+</script>
+</body>
+</html>

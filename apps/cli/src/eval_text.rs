@@ -18,11 +18,12 @@ pub struct Options {
     pub slm_url: String,
     pub limit: Option<usize>,
     pub note: String,
+    /// 규칙 팩 TOML
+    pub pack: PathBuf,
 }
 
 pub fn run(o: &Options) -> Result<()> {
     let ner = Path::new("models/ner/koelectra-ko-pii-ner");
-    let pack = Path::new("assets/rulepacks/kr-contract-0.1.0.toml");
     let (use_ner, use_slm) = match o.exp.as_str() {
         "e1" => (false, false),
         "e2" => (true, false),
@@ -30,7 +31,7 @@ pub fn run(o: &Options) -> Result<()> {
         other => anyhow::bail!("모르는 실험: {other} (e1, e2, e4, e4b)"),
     };
     let mut p = Pipeline::new(
-        pack,
+        &o.pack,
         use_ner.then_some(ner),
         use_slm.then_some(o.slm_url.as_str()),
     )?;
@@ -52,7 +53,7 @@ pub fn run(o: &Options) -> Result<()> {
         }
         let label: DocLabel = serde_json::from_str(line)?;
         let t = Instant::now();
-        let (dets, timing) = p.detect(&label.text)?;
+        let (dets, timing) = p.detect(&label.text, eval::TextKind::Prose)?;
         let secs = t.elapsed().as_secs_f64();
         ev.add(&label, &dets, &p.pack, &timing, secs);
         if by_form_on {
@@ -125,7 +126,7 @@ pub fn run(o: &Options) -> Result<()> {
             serde_json::to_vec_pretty(&by_form)?,
         )?;
     }
-    crate::eval_cmd::save_text(&o.exp, &o.set, &o.note, &ev, None)?;
+    crate::eval_cmd::save_text(&o.exp, &o.set, &o.note, &ev, None, &p.pack.id())?;
     println!(
         "{}: 문서 {}건, 정형 {} / 이름·주소 {} / 민감 {} / 오탐(하드네거티브) {} / 정밀도 {} / 문서당 {:.3}초",
         o.exp,

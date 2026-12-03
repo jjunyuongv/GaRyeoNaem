@@ -9,13 +9,14 @@ use eval::TextEval;
 use eval::image::DiffStats;
 use eval::runlog::{self, RunRecord};
 
-/// 텍스트 실험 결과를 실행 기록으로 저장
+/// 텍스트 실험 결과를 실행 기록으로 저장 (`pack` = 규칙 팩 `이름-버전`, 모르면 빈 값)
 pub fn save_text(
     exp: &str,
     set: &Path,
     note: &str,
     ev: &TextEval,
     run_id: Option<(&str, &str)>,
+    pack: &str,
 ) -> Result<String> {
     let (seed, set_kind) = runlog::set_info(set);
     // 처음 보는 서식 시험은 지표 키를 나눠 기존 이슈·추이에 섞이지 않게 한다 (h_e1, h_e2, h_e4b)
@@ -38,20 +39,23 @@ pub fn save_text(
         set_kind,
         docs: ev.docs,
         note: note.into(),
+        pack: pack.into(),
         metrics: runlog::text_metrics(exp, ev),
+        stage_secs: BTreeMap::new(),
     };
     let dir = runlog::save(Path::new("."), &rec, &runlog::text_failures(ev))?;
     println!("실행 기록: {}", dir.display());
     Ok(id)
 }
 
-/// 이미지 실험 결과를 실행 기록으로 저장
+/// 이미지 실험 결과를 실행 기록으로 저장 (`pack` = 규칙 팩 `이름-버전`, 모르면 빈 값)
 pub fn save_image(
     exp: &str,
     set: &Path,
     note: &str,
     by: &BTreeMap<String, DiffStats>,
     run_id: Option<(&str, &str)>,
+    pack: &str,
 ) -> Result<String> {
     let (seed, set_kind) = runlog::set_info(set);
     let (id, date) = match run_id {
@@ -67,7 +71,13 @@ pub fn save_image(
         set_kind,
         docs: by.values().map(|s| s.docs).sum(),
         note: note.into(),
+        pack: pack.into(),
         metrics: runlog::image_metrics(exp, by),
+        stage_secs: by
+            .iter()
+            .filter(|(_, s)| !s.stage_secs.is_empty())
+            .map(|(k, s)| (k.clone(), s.stage_summary()))
+            .collect(),
     };
     let dir = runlog::save(Path::new("."), &rec, &runlog::image_failures(by))?;
     println!("실행 기록: {}", dir.display());
@@ -214,10 +224,11 @@ pub fn backfill() -> Result<()> {
                 note,
                 &e.by_difficulty,
                 Some((id, date)),
+                "",
             )?;
         } else {
             let e: TextEval = serde_json::from_str(&src).with_context(|| file.to_string())?;
-            save_text(exp, Path::new(set), note, &e, Some((id, date)))?;
+            save_text(exp, Path::new(set), note, &e, Some((id, date)), "")?;
         }
     }
     Ok(())

@@ -167,6 +167,8 @@ pub struct Ctx<'a> {
     pub foreign_worker: bool,
     /// 업종과 관계없이 추가 항목에 운전면허번호
     pub force_license: bool,
+    /// 개발용 변형 ([`super::ExtraOptions::variants`])
+    pub variants: bool,
     persons: BTreeMap<u8, Person>,
     company: Option<Company>,
     dates: BTreeMap<String, Ymd>,
@@ -225,6 +227,7 @@ impl<'a> Ctx<'a> {
             hand_share,
             foreign_worker: false,
             force_license: false,
+            variants: false,
             persons: BTreeMap::new(),
             company: None,
             dates: BTreeMap::new(),

@@ -247,6 +247,46 @@ pub struct HardNegativeClause {
     pub template: String,
 }
 
+/// 개발용 변형 문장 종류 (`dev_variants.jsonl`)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VariantKind {
+    /// 키 없는 생년월일 (BIRTH_DATE)
+    Birth,
+    /// 특약 속 급여 금액 (SALARY)
+    Salary,
+    /// 급여 문맥이 있지만 급여가 아닌 금액 (하드네거티브: 벌금·과태료·최저임금)
+    NegAmount,
+    /// 생년월일 범위 안의 오래된 날짜이지만 생년월일이 아님 (하드네거티브)
+    NegDate,
+}
+
+/// 개발용 변형 세트 문장 (`synth --variants`에서만 특약에 넣는다 — 기존 세트 재현성 유지)
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariantClause {
+    pub id: String,
+    pub kind: VariantKind,
+    pub template: String,
+}
+
+/// 변형 문장 자리표시: 정답 라벨(`Some`) / 하드네거티브(`None`, 종류 이름 = 자리표시) / 라벨 없는 값
+pub const VARIANT_SLOTS: &[(&str, VariantSlot)] = &[
+    ("BIRTH", VariantSlot::Label(Label::BirthDate)),
+    ("WAGE", VariantSlot::Label(Label::Salary)),
+    ("AGE", VariantSlot::Plain),
+    ("OLD_DATE", VariantSlot::Negative),
+    ("FINE", VariantSlot::Negative),
+    ("MIN_WAGE", VariantSlot::Negative),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VariantSlot {
+    Label(Label),
+    Negative,
+    Plain,
+}
+
 /// JSONL 파일 읽기 (빈 줄 무시)
 pub fn load_jsonl<T: DeserializeOwned>(path: &Path) -> Result<Vec<T>, ClauseError> {
     let origin = path.display().to_string();

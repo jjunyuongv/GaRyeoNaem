@@ -11,6 +11,8 @@ name = "pii-mask"
 path = "src/main.rs"
 
 [dependencies]
+ab_glyph.workspace = true
+rand.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 eval.workspace = true
@@ -18,10 +20,13 @@ image.workspace = true
 mask.workspace = true
 ocr.workspace = true
 pii-core.workspace = true
+rulepack.workspace = true
 synth.workspace = true
 pdfium-render.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+axum.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true

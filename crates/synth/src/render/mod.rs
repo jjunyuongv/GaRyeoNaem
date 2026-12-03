@@ -258,6 +258,34 @@ struct Layouter<'f> {
     line_id: u32,
     boxes: BTreeMap<usize, CharBox>,
     marks: Vec<BoxLabel>,
+    hand: HandStyle,
+    /// 손글씨 글꼴을 고딕과 같은 눈에 보이는 크기로 맞추는 배율
+    hand_scale: f32,
+    /// 글자마다 흔들기 전용 난수 (본 난수열을 건드리지 않게 따로 둔다)
+    hand_rng: SynthRng,
+}
+
+/// 손글씨 모양. 기본값은 기존 동작 그대로다 (펜 글꼴, 인쇄 글자의 1.2~1.5배, 글자마다 흔들기 없음)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HandStyle {
+    /// 손글씨 글꼴 (`Pen` 또는 `Brush`)
+    pub font: FontKind,
+    /// 인쇄 글자 대비 눈에 보이는 크기 범위 (필드마다 무작위)
+    pub size_min: f32,
+    pub size_max: f32,
+    /// 글자마다 크기·높낮이·간격을 흔드는 정도. 0이면 끔, 1이면 크기 ±8%·높낮이 ±1.5px + 떠다님·간격 -7~+10%
+    pub jitter: f32,
+}
+
+impl Default for HandStyle {
+    fn default() -> Self {
+        HandStyle {
+            font: FontKind::Pen,
+            size_min: HAND_SIZE_MIN,
+            size_max: HAND_SIZE_MAX,
+            jitter: 0.0,
+        }
+    }
 }
 
 /// 배치할 글자 하나
@@ -299,39 +327,62 @@ impl<'f> Layouter<'f> {
         let mut hand_dy: BTreeMap<usize, (f32, f32)> = BTreeMap::new();
         for (i, f) in t.fields.iter().enumerate() {
             if f.hand {
-                let size = self.rng.random_range(HAND_SIZE_MIN..=HAND_SIZE_MAX);
+                let size = self
+                    .rng
+                    .random_range(self.hand.size_min..=self.hand.size_max);
                 let dy = self.rng.random_range(-3.0..=3.0);
-                hand_dy.insert(i, (px * size * self.fonts.pen_scale, dy));
+                hand_dy.insert(i, (px * size * self.hand_scale, dy));
             }
         }
-        t.text
-            .chars()
-            .enumerate()
-            .map(|(i, ch)| {
-                let field = t
-                    .fields
-                    .iter()
-                    .enumerate()
-                    .find(|(_, f)| i >= f.start && i < f.end);
-                let (fk, fpx, rgb, dy) = match field {
-                    Some((fi, f)) if f.hand => {
-                        let (hpx, dy) = hand_dy.get(&fi).copied().unwrap_or((px, 0.0));
-                        (FontKind::Pen, hpx, self.ink, dy)
-                    }
-                    _ => (font, px, [20, 20, 20], 0.0),
-                };
-                let fk = self.fonts.resolve(fk, ch);
-                Run {
-                    ch,
-                    doc: base + i,
-                    font: fk,
-                    px: fpx,
-                    rgb,
-                    dy,
-                    adv: self.fonts.advance(fk, fpx, ch),
+        let jitter = self.hand.jitter;
+        // 글자마다 흔들기: 필드 안에서 기준선이 조금씩 떠다닌다 (필드가 바뀌면 처음부터)
+        let mut drift = 0.0f32;
+        let mut drift_field = usize::MAX;
+        let mut out = Vec::with_capacity(t.text.len());
+        for (i, ch) in t.text.chars().enumerate() {
+            let field = t
+                .fields
+                .iter()
+                .enumerate()
+                .find(|(_, f)| i >= f.start && i < f.end);
+            let (fk, mut fpx, rgb, mut dy, hand_field) = match field {
+                Some((fi, f)) if f.hand => {
+                    let (hpx, dy) = hand_dy.get(&fi).copied().unwrap_or((px, 0.0));
+                    (self.hand.font, hpx, self.ink, dy, Some(fi))
                 }
-            })
-            .collect()
+                _ => (font, px, [20, 20, 20], 0.0, None),
+            };
+            let fk = self.fonts.resolve(fk, ch);
+            let mut spacing = 1.0f32;
+            // 기본값(jitter = 0)이면 난수를 쓰지 않는다 → 기존 시드 결과가 그대로
+            if let Some(fi) = hand_field
+                && jitter > 0.0
+            {
+                if drift_field != fi {
+                    drift_field = fi;
+                    drift = 0.0;
+                }
+                let r = &mut self.hand_rng;
+                drift = (drift + r.random_range(-0.9..=0.9) * jitter).clamp(-4.0, 4.0);
+                if ch == ' ' {
+                    spacing += r.random_range(-0.2..=0.6) * jitter;
+                } else {
+                    fpx *= 1.0 + r.random_range(-0.08..=0.08) * jitter;
+                    dy += drift + r.random_range(-1.5..=1.5) * jitter;
+                    spacing += r.random_range(-0.07..=0.1) * jitter;
+                }
+            }
+            out.push(Run {
+                ch,
+                doc: base + i,
+                font: fk,
+                px: fpx,
+                rgb,
+                dy,
+                adv: self.fonts.advance(fk, fpx, ch) * spacing,
+            });
+        }
+        out
     }
 
     /// 너비 안에서 줄 나누기 (띄어쓰기 단위, 긴 단어는 글자 단위). `\n`은 강제 줄바꿈
@@ -638,6 +689,22 @@ pub struct LaidOut {
 
 /// 문서 하나를 배치한다 (같은 시드면 같은 배치)
 pub fn layout(doc: &ResolvedDoc, fonts: &Fonts) -> LaidOut {
+    layout_with(doc, fonts, HandStyle::default())
+}
+
+/// 손글씨 모양을 정해서 배치한다. `HandStyle::default()`면 [`layout`]과 같은 결과
+pub fn layout_with(doc: &ResolvedDoc, fonts: &Fonts, hand: HandStyle) -> LaidOut {
+    let hand_scale = if hand.font == FontKind::Pen {
+        fonts.pen_scale
+    } else {
+        match (
+            hangul_ink_ratio(&fonts.gothic),
+            hangul_ink_ratio(fonts.get(hand.font)),
+        ) {
+            (Some(g), Some(h)) if h > 0.0 => g / h,
+            _ => fonts.pen_scale,
+        }
+    };
     let mut rng = seeded(doc.seed ^ 0x9E37_79B9_7F4A_7C15);
     let body =
         *pick(&mut rng, &[FontKind::Myeongjo, FontKind::Gothic]).unwrap_or(&FontKind::Myeongjo);
@@ -658,6 +725,9 @@ pub fn layout(doc: &ResolvedDoc, fonts: &Fonts) -> LaidOut {
         line_id: 0,
         boxes: BTreeMap::new(),
         marks: Vec::new(),
+        hand,
+        hand_scale,
+        hand_rng: seeded(doc.seed ^ 0x4841_4E44_4A49_5454),
     };
 
     // 조각별 문서 오프셋 (텍스트 라벨과 같은 순서)
@@ -827,7 +897,16 @@ pub fn layout(doc: &ResolvedDoc, fonts: &Fonts) -> LaidOut {
 
 /// 문서 하나를 렌더링한다 (같은 시드면 같은 이미지)
 pub fn render(doc: &ResolvedDoc, fonts: &Fonts) -> Result<RenderedDoc, RenderError> {
-    let laid = layout(doc, fonts);
+    render_with(doc, fonts, HandStyle::default())
+}
+
+/// 손글씨 모양을 정해서 렌더링한다. `HandStyle::default()`면 [`render`]와 같은 결과
+pub fn render_with(
+    doc: &ResolvedDoc,
+    fonts: &Fonts,
+    hand: HandStyle,
+) -> Result<RenderedDoc, RenderError> {
+    let laid = layout_with(doc, fonts, hand);
     let mut pages = Vec::with_capacity(laid.pages.len());
     for items in &laid.pages {
         let mut pix = Pixmap::new(PAGE_W, PAGE_H).ok_or(RenderError::Pixmap)?;

@@ -141,8 +141,15 @@ impl Paths {
     }
 }
 
+/// 유출률 — 기존 범위 (SALARY 제외). 판정·추이는 이 값으로 (0.1.0 시절 실행과 비교 가능)
 fn leak(s: &DiffStats) -> Rate {
-    Rate::new(s.leaked, s.spans)
+    s.leak_base()
+}
+
+/// 유출률 — SALARY 포함 (SALARY를 채점하지 않은 실행이면 표시만)
+fn leak_all(s: &DiffStats) -> String {
+    s.leak_all()
+        .map_or("- (SALARY 미채점 팩)".into(), |r| pct(&r))
 }
 fn sign(s: &DiffStats) -> Rate {
     Rate::new(s.sign_covered, s.sign_boxes)
@@ -400,41 +407,48 @@ pub fn run(out: &Path) -> Result<()> {
     writeln!(w, "## 1. 처리 경로별 판정\n")?;
     writeln!(
         w,
-        "| 처리 경로 | 판정 | 유출률 (span) | PII 값 인식률 | 서명란 커버리지 | 오탐 (하드네거티브) | 운영 조건 |"
+        "| 처리 경로 | 판정 | 유출률 (span, 기존 범위·SALARY 제외) | 유출률 (SALARY 포함) | PII 값 인식률 | 서명란 커버리지 | 오탐 (하드네거티브) | 운영 조건 |"
     )?;
-    writeln!(w, "|---|---|---|---|---|---|---|")?;
+    writeln!(w, "|---|---|---|---|---|---|---|---|")?;
     writeln!(
         w,
-        "| **D0 디지털 PDF** (텍스트 레이어) | **자동 마스킹 가능** | {} | {} | {} | {} | 서명란은 가린 결과를 한 번 확인 권장 (커버리지 목표 미달) |",
+        "| **D0 디지털 PDF** (텍스트 레이어) | **자동 마스킹 가능** | {} | {} | {} | {} | {} | 서명란은 가린 결과를 한 번 확인 권장 (커버리지 목표 미달) |",
         pct(&leak0),
+        leak_all(&p.d0),
         pct(&in_text(&p.d0)),
         pct(&sign(&p.d0)),
         pct(&fp(&p.d0))
     )?;
     writeln!(
         w,
-        "| **D1~D2 스캔** | **자동 + 사람 검토 시 가능** | {} | {} | {} | {} | 자동으로 가린 뒤 사람이 결과를 확인·보완 |",
+        "| **D1~D2 스캔** | **자동 + 사람 검토 시 가능** | {} | {} | {} | {} | {} | 자동으로 가린 뒤 사람이 결과를 확인·보완 |",
         pct(&leak12),
+        leak_all(&p.d12),
         pct(&in_text(&p.d12)),
         pct(&sign(&p.d12)),
         pct(&fp(&p.d12))
     )?;
     writeln!(
         w,
-        "| **D3~D4 사진·팩스** | **현재 불가** | {} | {} | {} | {} | 재촬영·원본 요청 또는 사람이 직접 처리 |",
+        "| **D3~D4 사진·팩스** | **현재 불가** | {} | {} | {} | {} | {} | 재촬영·원본 요청 또는 사람이 직접 처리 |",
         pct(&leak34),
+        leak_all(&p.d34),
         pct(&in_text(&p.d34)),
         pct(&sign(&p.d34)),
         pct(&fp(&p.d34))
     )?;
     writeln!(
         w,
-        "| **텍스트 탐지** (정형·이름·주소·민감정보, E4b) | **가능** | - | 정형 {} · 이름·주소 {} · 민감정보 {} | - | {} | 특약 구역 전체를 SLM에 보내는 구성 (문서당 {:.1}초) |\n",
+        "| **텍스트 탐지** (정형·이름·주소·민감정보, E4b) | **가능** | - | - | 정형 {} · 이름·주소 {} · 민감정보 {} | - | {} | 특약 구역 전체를 SLM에 보내는 구성 (문서당 {:.1}초) |\n",
         pct(&e4b.group_rate(&STRUCTURED)),
         pct(&e4b.group_rate(&NAME_ADDRESS)),
         pct(&sens),
         pct(&e4b.negative_rate()),
         e4b.seconds_total / e4b.docs.max(1) as f64
+    )?;
+    writeln!(
+        w,
+        "- 유출률은 두 줄로 본다: **기존 범위**(SALARY 제외 — 규칙 팩 0.1.0 시절과 같은 범위, 판정·추이 기준)와 **SALARY 포함**(0.2.0부터 가림 대상)."
     )?;
     writeln!(
         w,
@@ -517,10 +531,22 @@ pub fn run(out: &Path) -> Result<()> {
     )?;
     row_max(
         &mut w,
-        "**유출률 (주 지표)** — D0~D2",
+        "**유출률 (주 지표)** — D0~D2, 기존 범위 (SALARY 제외)",
         0.01,
         &leak(&p.d02),
         &leak(&q.d02),
+    )?;
+    let salary_row = |s: &DiffStats| {
+        s.leak_all()
+            .map_or(("- (SALARY 미채점 팩)".to_string(), "-"), |r| {
+                (pct(&r), verdict_max(&r, 0.01))
+            })
+    };
+    let (a, av) = salary_row(&p.d02);
+    let (b, bv) = salary_row(&q.d02);
+    writeln!(
+        w,
+        "| **유출률** — D0~D2, SALARY 포함 | ≤ 1% | {a} | **{av}** | {b} | {bv} |"
     )?;
     row_max(
         &mut w,
@@ -680,9 +706,9 @@ pub fn run(out: &Path) -> Result<()> {
     )?;
     writeln!(
         w,
-        "| 난이도 | 문서 | 쪽 | 유출률 (span) | PII 값 인식률 (OCR·PDF 텍스트) | 서명란 커버리지 | 사업주 서명란 가림 (정책상 끔) | 오탐 (하드네거티브) | 쪽당 평균 / p95 | 문서당 평균 |"
+        "| 난이도 | 문서 | 쪽 | 유출률 (span, 기존 범위) | 유출률 (SALARY 포함) | PII 값 인식률 (OCR·PDF 텍스트) | 서명란 커버리지 | 사업주 서명란 가림 (정책상 끔) | 오탐 (하드네거티브) | 쪽당 평균 / p95 | 문서당 평균 |"
     )?;
-    writeln!(w, "|---|---:|---:|---|---|---|---|---|---|---|")?;
+    writeln!(w, "|---|---:|---:|---|---|---|---|---|---|---|---|")?;
     let img = sum_stats(["D1", "D2", "D3", "D4"].iter().filter_map(|k| d.get(*k)));
     for (k, s) in d
         .iter()
@@ -691,10 +717,11 @@ pub fn run(out: &Path) -> Result<()> {
     {
         writeln!(
             w,
-            "| {k} | {} | {} | {} | {} | {} | {} | {} | {:.2} / {:.2}초 | {:.2}초 |",
+            "| {k} | {} | {} | {} | {} | {} | {} | {} | {} | {:.2} / {:.2}초 | {:.2}초 |",
             s.docs,
             s.pages,
             pct(&leak(s)),
+            leak_all(s),
             pct(&in_text(s)),
             pct(&sign(s)),
             Rate::new(s.employer_sign_masked, s.employer_sign_boxes).fmt_pct(),

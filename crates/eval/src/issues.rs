@@ -53,6 +53,13 @@ fn latest_by_key(
     m
 }
 
+/// 이 실행이 그 지표를 실제로 쟀는가. 표본이 없는 비율 지표(n = 0, 값 0)는 잰 것이 아니다 —
+/// 예: 민감정보 정답이 없는 세트의 민감정보 재현율. 이런 실행이 앞선 실측 값을 "최신"으로 덮지 않게 한다.
+/// 시간 지표처럼 n = 0이어도 값이 있는 것은 잰 것으로 본다
+fn measured(m: &Metric) -> bool {
+    m.n > 0 || m.value != 0.0
+}
+
 fn auto_block(
     keys: &[String],
     runs: &[(RunRecord, BTreeMap<String, usize>)],
@@ -76,7 +83,7 @@ fn auto_block(
                 .into_iter()
                 .flatten()
                 .rev()
-                .find(|(i, _)| runs[*i].0.set_kind == kind)
+                .find(|(i, m)| runs[*i].0.set_kind == kind && measured(m))
             {
                 latest.push(x);
             }
@@ -295,5 +302,18 @@ mod tests {
         assert_eq!(p.len(), 2);
         assert_eq!(p[0].1, 1);
         assert_eq!(p[0].2, vec!["e4.sensitive_recall", "e4b.sensitive_recall"]);
+    }
+
+    #[test]
+    fn metric_without_samples_is_not_measured() {
+        let rate = |k, n| Metric::rate("x", "x", &crate::Rate::new(k, n), Goal::AtLeast, 0.9);
+        // 민감정보 정답이 없는 세트의 재현율: 잰 것이 아님
+        assert!(!measured(&rate(0, 0)));
+        assert!(measured(&rate(0, 10)));
+        assert!(measured(&rate(10, 10)));
+        // 시간 지표: n = 0이어도 값이 있으면 잰 것
+        let mut secs = rate(0, 0);
+        secs.value = 5.7;
+        assert!(measured(&secs));
     }
 }

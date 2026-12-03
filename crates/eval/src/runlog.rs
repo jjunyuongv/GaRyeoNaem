@@ -143,7 +143,13 @@ pub struct RunRecord {
     pub docs: usize,
     /// 변경 사항 (사람이 적음)
     pub note: String,
+    /// 쓴 규칙 팩 (`이름-버전`, 2026-11-13 이전 기록은 빈 값)
+    #[serde(default)]
+    pub pack: String,
     pub metrics: Vec<Metric>,
+    /// 이미지 실행의 단계별 쪽당 시간: 난이도 → 단계 → [평균, p95] 초 (값은 시간만, 2026-11-14 이전 기록에는 없음)
+    #[serde(default)]
+    pub stage_secs: BTreeMap<String, BTreeMap<String, [f64; 2]>>,
 }
 
 /// 한국 시간 (UTC+9) 날짜·시각
@@ -306,6 +312,14 @@ pub fn sum_stats<'a>(it: impl Iterator<Item = &'a DiffStats>) -> DiffStats {
         s.detect_secs += d.detect_secs;
         s.mask_secs += d.mask_secs;
         s.slm_calls += d.slm_calls;
+        s.cer.0 += d.cer.0;
+        s.cer.1 += d.cer.1;
+        s.cer_hand.0 += d.cer_hand.0;
+        s.cer_hand.1 += d.cer_hand.1;
+        for (k, v) in &d.stage_secs {
+            s.stage_secs.entry(k.clone()).or_default().extend(v);
+        }
+        s.box_h_std.extend(&d.box_h_std);
     }
     s
 }
@@ -331,18 +345,39 @@ pub fn image_metrics(exp: &str, d: &BTreeMap<String, DiffStats>) -> Vec<Metric> 
     let mut m = vec![
         Metric::rate(
             &format!("{exp}.leak_rate_d02"),
-            "유출률 D0~D2 (주 지표)",
-            &Rate::new(d02.leaked, d02.spans),
+            "유출률 D0~D2 (주 지표, 기존 범위·SALARY 제외)",
+            &d02.leak_base(),
             Goal::AtMost,
             0.01,
         ),
         Metric::rate(
             &format!("{exp}.leak_rate_d34"),
-            "유출률 D3~D4",
-            &Rate::new(d34.leaked, d34.spans),
+            "유출률 D3~D4 (기존 범위)",
+            &d34.leak_base(),
             Goal::Report,
             0.0,
         ),
+    ];
+    // SALARY 포함 줄 (SALARY를 채점한 실행만 — 0.1.0 팩 실행에는 없음)
+    if let Some(r) = d02.leak_all() {
+        m.push(Metric::rate(
+            &format!("{exp}.leak_rate_d02_all"),
+            "유출률 D0~D2 (SALARY 포함)",
+            &r,
+            Goal::AtMost,
+            0.01,
+        ));
+    }
+    if let Some(r) = d34.leak_all() {
+        m.push(Metric::rate(
+            &format!("{exp}.leak_rate_d34_all"),
+            "유출률 D3~D4 (SALARY 포함)",
+            &r,
+            Goal::Report,
+            0.0,
+        ));
+    }
+    m.extend([
         Metric::rate(
             &format!("{exp}.structured_recall_d12"),
             "정형 PII 재현율 (이미지 D1~D2)",
@@ -376,14 +411,38 @@ pub fn image_metrics(exp: &str, d: &BTreeMap<String, DiffStats>) -> Vec<Metric> 
             "쪽당 평균 시간(초)",
             mean(&all.page_secs),
         ),
-    ];
+    ]);
     for (k, s) in d {
         m.push(Metric::rate(
             &format!("{exp}.leak_rate_{}", k.to_lowercase()),
-            &format!("유출률 {k}"),
-            &Rate::new(s.leaked, s.spans),
+            &format!("유출률 {k} (기존 범위)"),
+            &s.leak_base(),
             Goal::Report,
             0.0,
+        ));
+        if let Some(r) = s.leak_all() {
+            m.push(Metric::rate(
+                &format!("{exp}.leak_rate_{}_all", k.to_lowercase()),
+                &format!("유출률 {k} (SALARY 포함)"),
+                &r,
+                Goal::Report,
+                0.0,
+            ));
+        }
+        // PII 값 CER (%) — 이 지표가 생기기 전 실행에는 없음
+        if let Some(c) = s.cer_rate() {
+            m.push(Metric::plain(
+                &format!("{exp}.cer_{}", k.to_lowercase()),
+                &format!("PII 값 CER {k} (%, 정답 박스 기준)"),
+                c * 100.0,
+            ));
+        }
+    }
+    if let Some(c) = pick(&["D1", "D2", "D3", "D4"]).cer_rate() {
+        m.push(Metric::plain(
+            &format!("{exp}.cer_d14"),
+            "PII 값 CER D1~D4 (%, OCR 경로)",
+            c * 100.0,
         ));
     }
     m

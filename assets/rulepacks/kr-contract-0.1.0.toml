@@ -4,6 +4,12 @@
 # 결과는 원문 위치로 되돌린다. 값을 찾으면 문서 안 같은 문자열도 모두 가린다 (유출 방지 우선).
 # 개발용 세트(data/dev_s41)와 템플릿 문구만 보고 작성 — 평가용 세트는 보지 않음.
 
+# 문맥 키워드 범위: chars = 매치 앞쪽 window 글자 (이전 동작 그대로)
+context_scope = "chars"
+# 문맥 키워드 대소문자 구분, 키 줄 없음 (이전 동작 그대로)
+context_ignore_case = false
+context_key_line_max_chars = 0
+
 [meta]
 name = "kr-contract"
 version = "0.1.0"
@@ -148,12 +154,33 @@ stopwords = [
 # ───────── 필드 영역 마스킹 (이미지·PDF) ─────────
 # 이 키로 시작하는 줄의 값 칸 전체를 가린다 — OCR이 값을 틀리게 읽어도 칸은 가려짐 (ISSUE-002·003, 개발용 세트로 확인).
 # 공백 무시 비교, 줄 앞 8글자 안. 값이 개인정보가 아닌 키(사업체명·회사 전화·사업자등록번호 칸 등)는 넣지 않는다
+# label = 값 칸의 라벨: 마스킹 정책([policy] off)을 따르고, 오탐을 라벨별로 센다.
+# 칸에 값이 여럿이면 앞 값의 라벨 (비상연락처 = "이름 (관계) 전화" → NAME. 전화는 규칙 탐지가 따로 가림)
 [fields]
 keys = [
-  "성명", "주소", "연락처", "주민등록번호", "외국인등록번호", "여권번호", "생년월일", "운전면허번호", "이메일",
-  "급여계좌", "예금주", "비상연락처", "사번", "대표자",
-  "Name of the employee", "Name of the employer", "Birthdate", "Address(Home Country)", "본국주소",
-  "Address in Korea", "Phone in Korea", "Alien Registration No.", "Passport No.",
+  { key = "성명", label = "NAME" },
+  { key = "주소", label = "ADDRESS" },
+  { key = "연락처", label = "PHONE" },
+  { key = "주민등록번호", label = "RRN" },
+  { key = "외국인등록번호", label = "FRN" },
+  { key = "여권번호", label = "PASSPORT" },
+  { key = "생년월일", label = "BIRTH_DATE" },
+  { key = "운전면허번호", label = "DRIVER_LICENSE" },
+  { key = "이메일", label = "EMAIL" },
+  { key = "급여계좌", label = "ACCOUNT" },
+  { key = "예금주", label = "NAME" },
+  { key = "비상연락처", label = "NAME" },
+  { key = "사번", label = "EMP_ID" },
+  { key = "대표자", label = "NAME" },
+  { key = "Name of the employee", label = "NAME" },
+  { key = "Name of the employer", label = "NAME" },
+  { key = "Birthdate", label = "BIRTH_DATE" },
+  { key = "Address(Home Country)", label = "ADDRESS" },
+  { key = "본국주소", label = "ADDRESS" },
+  { key = "Address in Korea", label = "ADDRESS" },
+  { key = "Phone in Korea", label = "PHONE" },
+  { key = "Alien Registration No.", label = "FRN" },
+  { key = "Passport No.", label = "PASSPORT" },
 ]
 
 # ───────── SLM 트리거 (이 단어가 있는 청크만 SLM에 보냄) ─────────
@@ -176,7 +203,15 @@ generic = ["종교", "질병", "질환", "장애", "장애인", "노조", "노�
 # 앞에서부터 우선. 도장이 앵커 글자를 덮어 OCR이 일부만 읽는 경우를 위해 조각도 둠 (개발용 세트 확인)
 anchors = ["(서명 또는 인)", "(서명)", "(인)", "(signature)", "(Signature)", "또는 인)", "서명", "signature"]
 # 이 키 뒤 값이 OCR에서 비어 있으면(손글씨·도장에 가려 못 읽음) 키 오른쪽 칸을 가린다
-empty_value_keys = ["대표자", "성명", "근로자", "사용자", "예금주", "친권자(후견인)"]
+# label은 [fields]와 같음 (마스킹 정책·오탐 라벨별 집계)
+empty_value_keys = [
+  { key = "대표자", label = "NAME" },
+  { key = "성명", label = "NAME" },
+  { key = "근로자", label = "NAME" },
+  { key = "사용자", label = "NAME" },
+  { key = "예금주", label = "NAME" },
+  { key = "친권자(후견인)", label = "NAME" },
+]
 # 앵커("(서명)")가 도장·서명에 가려 안 읽혀도 이 머리로 시작하는 줄은 서명 줄로 본다 (줄 끝 = 앵커)
 sign_line_keys = ["성명", "근로자:", "사용자:", "친권자(후견인)", "대표자"]
 worker = ["근로자", "Employee", "연소근로자"]
@@ -188,4 +223,8 @@ lines_above = 3
 # 고유식별정보(RRN·FRN·PASSPORT·DRIVER_LICENSE)는 여기서 끌 수 없음 (앱이 거부)
 [policy]
 off = ["SALARY"]
+# 같은 값 전파: 찾은 값과 같은 문자열(공백 뺀 길이 이상)을 문서 전체에서 가림 (이전 앱 상수 3 그대로)
+propagate_min_chars = 3
+no_propagate = []
+propagate_need_context = []
 signature = { worker = true, guardian = true, employer = false, unknown = true }

@@ -153,7 +153,27 @@ fn short_pct(m: Option<&Metric>) -> String {
         .map_or("-".into(), |x| format!("{:.1}%", x.value * 100.0))
 }
 
-/// 난이도들을 합친 유출률
+/// 난이도들을 합친 유출률 — SALARY 포함 (SALARY를 채점한 실행만, 난이도에 SALARY가 없으면 기존 범위 값을 씀)
+fn leak_all_of(r: &RunRecord, ds: &[&str]) -> Option<Rate> {
+    if !ds
+        .iter()
+        .any(|d| metric(r, &format!("leak_rate_{d}_all")).is_some())
+    {
+        return None;
+    }
+    let (mut k, mut n) = (0, 0);
+    for d in ds {
+        if let Some(m) = metric(r, &format!("leak_rate_{d}_all"))
+            .or_else(|| metric(r, &format!("leak_rate_{d}")))
+        {
+            k += m.k;
+            n += m.n;
+        }
+    }
+    Some(Rate::new(k, n))
+}
+
+/// 난이도들을 합친 유출률 — 기존 범위 (SALARY 제외)
 fn leak_of(r: &RunRecord, ds: &[&str]) -> Rate {
     let (mut k, mut n) = (0, 0);
     for d in ds {
@@ -210,7 +230,7 @@ fn path_card(
     let rate = leak_of(&latest.0, ds);
     let _ = write!(
         w,
-        r#"<article class="card"><h3>{}</h3>{badge}<div class="hero">{}<small> 유출률</small></div><p>{}/{}건 · 95% 구간 {:.1}~{:.1}% · 목표 ≤ 1%</p>"#,
+        r#"<article class="card"><h3>{}</h3>{badge}<div class="hero">{}<small> 유출률 (기존 범위·SALARY 제외)</small></div><p>{}/{}건 · 95% 구간 {:.1}~{:.1}% · 목표 ≤ 1%</p>"#,
         esc(title),
         fmt_rate(&rate),
         rate.k,
@@ -218,6 +238,17 @@ fn path_card(
         rate.lo * 100.0,
         rate.hi * 100.0
     );
+    if let Some(r) = leak_all_of(&latest.0, ds) {
+        let _ = write!(
+            w,
+            "<p>SALARY 포함: <b>{}</b> ({}/{}건 · 95% 구간 {:.1}~{:.1}%)</p>",
+            fmt_rate(&r),
+            r.k,
+            r.n,
+            r.lo * 100.0,
+            r.hi * 100.0
+        );
+    }
     if let Some(b) = baseline {
         let _ = write!(
             w,
@@ -510,9 +541,17 @@ fn targets_table(w: &mut String, title_runs: &[&RunRecord]) {
 fn run_summary(r: &RunRecord) -> String {
     if r.exp == "e5" {
         format!(
-            "유출 D0~D2 {} · D3~D4 {} · 서명란 {} · 오탐 {}",
+            "유출 D0~D2 {}{} · D3~D4 {}{} · 서명란 {} · 오탐 {}",
             short_pct(metric(r, "leak_rate_d02")),
+            metric(r, "leak_rate_d02_all").map_or(String::new(), |m| format!(
+                " (SALARY 포함 {})",
+                short_pct(Some(m))
+            )),
             short_pct(metric(r, "leak_rate_d34")),
+            metric(r, "leak_rate_d34_all").map_or(String::new(), |m| format!(
+                " (SALARY 포함 {})",
+                short_pct(Some(m))
+            )),
             short_pct(metric(r, "signature_coverage")),
             short_pct(metric(r, "fp_rate"))
         )
@@ -564,17 +603,18 @@ fn secs(v: &[f64]) -> String {
 fn stats_table(w: &mut String, head: &str, rows: &[(String, &DiffStats)]) {
     let _ = write!(
         w,
-        r#"<div class="scroll"><table><thead><tr><th>{}</th><th>문서</th><th>쪽</th><th>유출률</th><th>PII 값 인식</th><th>서명란 커버리지</th><th>오탐</th><th>쪽당 시간</th></tr></thead><tbody>"#,
+        r#"<div class="scroll"><table><thead><tr><th>{}</th><th>문서</th><th>쪽</th><th>유출률 (기존 범위)</th><th>유출률 (SALARY 포함)</th><th>PII 값 인식</th><th>서명란 커버리지</th><th>오탐</th><th>쪽당 시간</th></tr></thead><tbody>"#,
         esc(head)
     );
     for (name, s) in rows {
         let _ = write!(
             w,
-            r#"<tr><td>{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td></tr>"#,
+            r#"<tr><td>{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td><td class="num">{}</td></tr>"#,
             esc(name),
             s.docs,
             s.pages,
-            kn(&Rate::new(s.leaked, s.spans)),
+            kn(&s.leak_base()),
+            s.leak_all().map_or("-".into(), |r| kn(&r)),
             kn(&Rate::new(s.value_in_text, s.spans)),
             kn(&Rate::new(s.sign_covered, s.sign_boxes)),
             kn(&Rate::new(s.negatives_masked, s.negatives)),
@@ -582,6 +622,53 @@ fn stats_table(w: &mut String, head: &str, rows: &[(String, &DiffStats)]) {
         );
     }
     let _ = write!(w, "</tbody></table></div>");
+}
+
+/// 단계별 처리 시간 — 세트마다 가장 최근 이미지 실행(단계 시간이 있는 것)의 난이도별 쪽당 평균 / p95
+fn stage_time_section(w: &mut String, runs: &[Run]) {
+    let mut latest: BTreeMap<&str, &RunRecord> = BTreeMap::new();
+    for (r, _) in runs {
+        if r.stage_secs.is_empty() || is_holdout(r) {
+            continue;
+        }
+        let e = latest.entry(r.set.as_str()).or_insert(r);
+        if r.run_id > e.run_id {
+            *e = r;
+        }
+    }
+    if latest.is_empty() {
+        return;
+    }
+    let _ = write!(
+        w,
+        r#"<h2>단계별 처리 시간</h2><p class="sub">세트마다 가장 최근 이미지 실행 · 쪽당 평균 / p95 (초). OCR 검출은 같은 설정의 검출만 한 번 더 돌려 잰 값, 인식 = OCR 한 번 − 검출. 저장은 쪽당 시간에 넣지 않음</p>"#
+    );
+    for (set, r) in latest {
+        let diffs: Vec<&String> = r.stage_secs.keys().collect();
+        let _ = write!(
+            w,
+            r#"<h3 class="t">{} <span class="sub">({})</span></h3><div class="scroll"><table><thead><tr><th>단계</th>"#,
+            esc(set),
+            esc(&r.run_id)
+        );
+        for d in &diffs {
+            let _ = write!(w, "<th>{}</th>", esc(d));
+        }
+        let _ = write!(w, "</tr></thead><tbody>");
+        for st in crate::image::STAGES {
+            let _ = write!(w, "<tr><td>{}</td>", esc(st));
+            for d in &diffs {
+                let v = r.stage_secs.get(*d).and_then(|m| m.get(st));
+                let _ = write!(
+                    w,
+                    r#"<td class="num">{}</td>"#,
+                    v.map_or("-".into(), |x| format!("{:.2} / {:.2}", x[0], x[1]))
+                );
+            }
+            let _ = write!(w, "</tr>");
+        }
+        let _ = write!(w, "</tbody></table></div>");
+    }
 }
 
 fn layout_name(l: &str) -> String {
@@ -983,8 +1070,9 @@ pub fn render(runs: &[Run], x: &Extras, issues_md: &str, generated: &str) -> Str
     }
     let _ = write!(w, r#"</div><div class="charts">"#);
     for (title, suffix) in [
-        ("유출률 D0~D2 (주 지표)", "leak_rate_d02"),
-        ("유출률 D3~D4", "leak_rate_d34"),
+        ("유출률 D0~D2 (주 지표, 기존 범위)", "leak_rate_d02"),
+        ("유출률 D0~D2 (SALARY 포함)", "leak_rate_d02_all"),
+        ("유출률 D3~D4 (기존 범위)", "leak_rate_d34"),
         ("서명란 커버리지", "signature_coverage"),
         ("이미지·PDF 오탐률", "fp_rate"),
     ] {
@@ -1000,6 +1088,7 @@ pub fn render(runs: &[Run], x: &Extras, issues_md: &str, generated: &str) -> Str
     targets_table(&mut w, &latest);
 
     results_section(&mut w, x);
+    stage_time_section(&mut w, runs);
     failures_section(&mut w, x);
     diff_section(&mut w, &main_runs);
     run_info_section(&mut w, latest_image.map(|(r, _)| r), x, latest_text);
@@ -1181,6 +1270,7 @@ mod tests {
 
     fn run(id: &str, set: &str, kind: &str, note: &str) -> Run {
         let rec = RunRecord {
+            pack: String::new(),
             run_id: id.into(),
             date: "2026-11-09".into(),
             exp: "e5".into(),
@@ -1189,6 +1279,7 @@ mod tests {
             set_kind: kind.into(),
             docs: 100,
             note: note.into(),
+            stage_secs: BTreeMap::new(),
             metrics: vec![
                 metric_of("e5.leak_rate_d0", 0, 200, Goal::Report, 0.0),
                 metric_of("e5.leak_rate_d1", 14, 200, Goal::Report, 0.0),

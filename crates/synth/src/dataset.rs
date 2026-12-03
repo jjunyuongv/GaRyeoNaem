@@ -385,6 +385,52 @@ pub fn generate_text_set(cfg: &SynthConfig, n: usize, seed: u64) -> Result<TextS
     Ok(out)
 }
 
+/// 개발용 변형 텍스트 세트 (`synth --variants`, 규칙 팩 0.2.0 확인용): 모든 문서에 회사 추가 항목 + 변형
+/// (부분 가림 번호·생년월일 키·날짜 형식·변형 특약 문장). 국내 양식 근로자는 `text_foreign_worker` 비율로 외국인
+pub fn generate_variant_text_set(
+    cfg: &SynthConfig,
+    n: usize,
+    seed: u64,
+) -> Result<TextSet, SynthError> {
+    let mut rng = seeded(seed);
+    let keys: Vec<&str> = LAYOUT_KEYS.iter().map(|k| k.0).collect();
+    let keys: [&str; 9] = keys
+        .try_into()
+        .map_err(|_| SynthError::Assemble("레이아웃 키 수가 다름".into()))?;
+    let mut out = TextSet {
+        labels: Vec::with_capacity(n),
+        signatures: Vec::with_capacity(n),
+        extras: Vec::with_capacity(n),
+    };
+    for i in 0..n {
+        let li = cfg.choose(&mut rng, "layout_mix", keys)?;
+        let (_, layout, forms) = LAYOUT_KEYS[li];
+        let foreign_ok = matches!(layout, Layout::A | Layout::B | Layout::E | Layout::F);
+        let extra = ExtraOptions {
+            company_extra: true,
+            foreign_worker: foreign_ok
+                && cfg.choose(&mut rng, "text_foreign_worker", ["yes", "no"])? == 0,
+            driver_license: false,
+            variants: true,
+        };
+        let req = DocRequest {
+            doc_id: format!("s{seed}_{:05}", i + 1),
+            layout,
+            forms: forms.iter().map(|s| s.to_string()).collect(),
+            seed: rng.random::<u64>(),
+            digital: false,
+            extra,
+        };
+        let doc = generate(cfg, &req)?;
+        let mut label = text_label(&doc);
+        label.difficulty = "text".to_string();
+        out.signatures.push(sign_infos(&doc));
+        out.labels.push(label);
+        out.extras.push(extra);
+    }
+    Ok(out)
+}
+
 /// 처음 보는 서식 시험용 텍스트 세트: 불러온 템플릿을 차례로 돌려 같은 건수씩 만든다 (추가 항목 없음)
 pub fn generate_holdout_text_set(
     cfg: &SynthConfig,

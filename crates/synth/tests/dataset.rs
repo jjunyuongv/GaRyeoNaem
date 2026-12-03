@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use pii_core::Label;
-use synth::dataset::{TEXT_TARGET, TEXT_TARGET_LABELS, generate_text_set, plan_image_set};
+use synth::dataset::{
+    TEXT_TARGET, TEXT_TARGET_LABELS, generate_text_set, generate_variant_text_set, plan_image_set,
+};
 use synth::degrade::Difficulty;
 use synth::doc::SynthConfig;
 use synth::template::Layout;
@@ -74,4 +76,43 @@ fn text_set_reaches_structured_label_targets() {
         let n = spans.get(&l).copied().unwrap_or(0);
         assert!(n >= TEXT_TARGET, "{l:?}: {n} < {TEXT_TARGET} ({report:?})");
     }
+}
+
+#[test]
+fn variant_set_has_masked_ids_birth_keys_and_clauses() {
+    // 개발용 변형 세트 (규칙 팩 0.2.0 확인용): 같은 시드면 같은 데이터, 라벨 위치 = 값, 변형이 실제로 들어감
+    let cfg = cfg();
+    let a = generate_variant_text_set(&cfg, 40, 7).unwrap();
+    let b = generate_variant_text_set(&cfg, 40, 7).unwrap();
+    let mask = ['*', 'X', 'x', '●', '○', '#'];
+    let (mut masked, mut keys, mut clause_birth, mut clause_neg) = (0, 0, 0, 0);
+    for (x, y) in a.labels.iter().zip(&b.labels) {
+        assert_eq!(x.text, y.text);
+        let chars: Vec<char> = x.text.chars().collect();
+        for s in &x.spans {
+            let v: String = chars[s.start.0..s.end.0].iter().collect();
+            assert_eq!(v, s.value, "{} {}", x.doc_id, s.source);
+            if matches!(s.label, Label::Rrn | Label::Frn) && v.chars().any(|c| mask.contains(&c)) {
+                masked += 1;
+                assert_eq!(v.chars().filter(|c| *c != '-').count(), 13);
+            }
+            if s.label == Label::BirthDate && s.source == "extra:birth" {
+                let before: String = chars[s.start.0.saturating_sub(4)..s.start.0]
+                    .iter()
+                    .collect();
+                keys += usize::from(
+                    ["출생일", "생일", "생년"]
+                        .iter()
+                        .any(|k| before.contains(k)),
+                );
+            }
+            clause_birth += usize::from(s.source.ends_with(":BIRTH"));
+        }
+        clause_neg += x
+            .negatives
+            .iter()
+            .filter(|n| n.source.ends_with(":OLD_DATE") || n.source.ends_with(":FINE"))
+            .count();
+    }
+    assert!(masked > 0 && keys > 0 && clause_birth > 0 && clause_neg > 0);
 }

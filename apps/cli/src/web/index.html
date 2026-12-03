@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>가려냄</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --line: #e3e6eb; --text: #1b1f24; --muted: #5f6b7a;
+  --accent: #2f5bd3; --accent-weak: #e8eefc; --ok: #1f8a4c; --warn: #b4690e; --bad: #c0362c;
+  --mask-pii: #e5484d; --mask-sign: #3e63dd; --mask-term: #f76b15; --mask-other: #8e4ec6;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111418; --panel: #1a1e24; --line: #2c323b; --text: #e7eaee; --muted: #9aa5b1;
+    --accent: #7c9cf5; --accent-weak: #222c45; --ok: #4cc38a; --warn: #f1a10d; --bad: #ff6b61;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.5 "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 19px; margin: 0; letter-spacing: -0.3px; }
+header .sub { color: var(--muted); font-size: 13px; }
+.chips { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.chip.on { color: var(--ok); border-color: currentColor; }
+.chip.off { color: var(--warn); border-color: currentColor; }
+main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 60px; }
+.drop { border: 2px dashed var(--line); border-radius: var(--radius); background: var(--panel);
+  padding: 56px 20px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.drop:hover, .drop.drag { border-color: var(--accent); background: var(--accent-weak); }
+.drop strong { display: block; font-size: 18px; margin-bottom: 6px; }
+.drop .muted { color: var(--muted); font-size: 13px; }
+.privacy { margin-top: 14px; color: var(--muted); font-size: 13px; text-align: center; }
+.progress { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; text-align: center; }
+.bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 14px auto 8px; max-width: 420px; }
+.bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.bar.indet > div { width: 30%; animation: slide 1.2s infinite ease-in-out; }
+@keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+.error { color: var(--bad); }
+.work { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .work { grid-template-columns: 1fr; } .side { position: static !important; } }
+.viewbar { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.seg button { border: 0; background: none; padding: 7px 14px; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
+.seg button.on { background: var(--accent); color: #fff; }
+.legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.page { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 18px; overflow: hidden; }
+.page .ph { display: flex; justify-content: space-between; padding: 8px 14px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.page .stage { position: relative; line-height: 0; background: #fff; }
+.page img { width: 100%; height: auto; display: block; }
+.page svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.card h2 { font-size: 14px; margin: 0 0 10px; }
+.card .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.labels { display: grid; gap: 2px; max-height: 330px; overflow: auto; }
+.lab { display: flex; align-items: center; gap: 8px; padding: 4px 2px; font-size: 14px; }
+.lab input { width: 16px; height: 16px; accent-color: var(--accent); }
+.lab .n { margin-left: auto; color: var(--muted); font-size: 12px; }
+.lab.lock { color: var(--muted); }
+.lab .lk { font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.sep { border-top: 1px solid var(--line); margin: 8px 0; }
+.term-in { display: flex; gap: 6px; }
+.term-in input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+button.btn { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px; padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+button.btn:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; width: 100%; padding: 10px; font-weight: 600; }
+button.primary:disabled { opacity: .5; cursor: default; }
+.terms { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.term { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--accent-weak); font-size: 13px; }
+.term .c { font-size: 11px; color: var(--muted); }
+.term .c.zero { color: var(--warn); }
+.term button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 4px; }
+.fmt { display: flex; gap: 8px; margin-bottom: 10px; }
+.fmt label { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px; text-align: center; cursor: pointer; font-size: 14px; }
+.fmt input { display: none; }
+.fmt label:has(input:checked) { border-color: var(--accent); background: var(--accent-weak); font-weight: 600; }
+.warnbox { font-size: 12px; color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); border-radius: 8px; padding: 8px 10px; }
+.notes { font-size: 12px; color: var(--warn); margin: 0; padding-left: 18px; }
+.busy { font-size: 12px; color: var(--muted); min-height: 18px; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>가려냄</h1>
+  <span class="sub">근로계약서 개인정보 가리기</span>
+  <div class="chips" id="chips"></div>
+</header>
+<main>
+  <section id="upload">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hidden>
+      <strong>PDF·이미지를 끌어다 놓거나 눌러서 고르세요</strong>
+      <span class="muted">PDF, PNG, JPG · 여러 쪽 PDF 가능</span>
+    </label>
+    <p class="privacy">문서는 이 컴퓨터 밖으로 나가지 않습니다. 결과는 메모리에만 두고 파일로 저장하지 않습니다.</p>
+  </section>
+
+  <section id="progress" class="progress hidden">
+    <div id="ptext">문서를 읽는 중…</div>
+    <div class="bar indet" id="pbar"><div></div></div>
+    <div class="busy" id="psub"></div>
+  </section>
+
+  <section id="work" class="work hidden">
+    <div>
+      <div class="viewbar">
+        <div class="seg" id="mode">
+          <button data-m="masked" class="on">가린 결과</button>
+          <button data-m="check">원본에 표시</button>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div id="pages"></div>
+    </div>
+    <aside class="side">
+      <div class="card">
+        <div class="warnbox">자동 가림은 일부를 놓칠 수 있습니다. 내려받기 전에 쪽마다 확인하고, 남은 정보는 아래에 직접 입력하세요.</div>
+        <ul class="notes" id="notes"></ul>
+      </div>
+      <div class="card">
+        <h2>가릴 종류</h2>
+        <div class="labels" id="labels"></div>
+        <div class="sep"></div>
+        <label class="lab"><input type="checkbox" id="sign_worker"> 근로자·보호자 서명란</label>
+        <label class="lab"><input type="checkbox" id="sign_employer"> 사업주 서명란·도장</label>
+        <p class="hint">숫자는 문서에서 찾은 곳 수입니다. 잠긴 항목은 법상 고유식별정보라 항상 가립니다.</p>
+      </div>
+      <div class="card">
+        <h2>직접 가릴 글</h2>
+        <form class="term-in" id="termform">
+          <input id="term" placeholder="예: 홍길동, 010-1234" autocomplete="off">
+          <button class="btn" type="submit">추가</button>
+        </form>
+        <div class="terms" id="terms"></div>
+        <p class="hint">문서 안의 같은 글을 모두 찾아 가립니다 (띄어쓰기·대소문자 무시, 두 글자 이상).</p>
+      </div>
+      <div class="card">
+        <h2>내려받기</h2>
+        <div class="fmt">
+          <label><input type="radio" name="fmt" value="pdf" checked> PDF</label>
+          <label><input type="radio" name="fmt" value="png"> 이미지(PNG)</label>
+        </div>
+        <button class="btn primary" id="download">내려받기</button>
+        <p class="hint" id="fmthint">PDF는 가린 쪽 이미지로만 만들어 글자 층이 남지 않습니다.</p>
+        <div class="busy" id="busy"></div>
+      </div>
+      <button class="btn" id="reset">다른 문서 올리기</button>
+    </aside>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let info = null, doc = null, settings = null, mode = "masked", pending = null, saving = false;
+
+const KIND_NAME = { SIGNATURE: "서명란", FILL: "줄 메움", OTHER: "기타" };
+function kindColor(k) {
+  if (k.startsWith("TERM:")) return "var(--mask-term)";
+  if (k === "SIGNATURE") return "var(--mask-sign)";
+  if (k === "FILL" || k === "OTHER") return "var(--mask-other)";
+  return "var(--mask-pii)";
+}
+function kindName(k) {
+  if (k.startsWith("TERM:")) return "직접 입력";
+  const l = info.labels.find((x) => x.key === k);
+  return l ? l.name : (KIND_NAME[k] || k);
+}
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  for (const c of kids) e.append(c);
+  return e;
+}
+function show(id) { for (const s of ["upload", "progress", "work"]) $(s).classList.toggle("hidden", s !== id); }
+
+async function loadInfo() {
+  info = await (await fetch("/api/info")).json();
+  const chips = $("chips");
+  chips.append(el("span", { class: "chip on" }, "OCR"));
+  chips.append(el("span", { class: "chip " + (info.slm ? "on" : "off") }, info.slm ? "SLM 켜짐" : "SLM 꺼짐 (규칙·NER만)"));
+  const vt = info.vlm_read ? (info.vlm_read_below > 0 ? `VLM 읽기 (신뢰도 ${info.vlm_read_below} 미만 줄)` : "VLM 읽기 (모든 줄)") : "VLM 읽기 꺼짐";
+  chips.append(el("span", { class: "chip " + (info.vlm_read ? "on" : "off") }, vt));
+}
+
+// ---- 올리기 ----
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("drag"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("drag"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("drag"); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
+$("file").addEventListener("change", (e) => { if (e.target.files[0]) upload(e.target.files[0]); e.target.value = ""; });
+
+async function upload(file) {
+  show("progress");
+  $("ptext").textContent = "문서를 읽는 중…";
+  $("psub").textContent = "";
+  $("pbar").classList.add("indet");
+  const r = await fetch("/api/docs", { method: "POST", body: file });
+  if (!r.ok) return fail(await r.text());
+  const { id } = await r.json();
+  const t0 = performance.now();
+  for (;;) {
+    await new Promise((ok) => setTimeout(ok, 600));
+    const s = await fetch(`/api/docs/${id}`);
+    if (!s.ok) return fail(await s.text());
+    const d = await s.json();
+    if (d.state === "error") return fail(d.error);
+    if (d.total > 0) {
+      $("pbar").classList.remove("indet");
+      $("pbar").firstElementChild.style.width = `${Math.round((100 * d.done) / d.total)}%`;
+      $("ptext").textContent = d.state === "done" ? "마무리 중…" : `${d.total}쪽 중 ${d.done}쪽 처리함`;
+      const sec = (performance.now() - t0) / 1000;
+      if (d.done > 0 && d.done < d.total) $("psub").textContent = `남은 시간 약 ${Math.ceil((sec / d.done) * (d.total - d.done))}초`;
+      else $("psub").textContent = `${Math.round(sec)}초 지남`;
+    }
+    if (d.state === "done") { doc = d; settings = structuredClone(d.settings); renderAll(); show("work"); return; }
+  }
+}
+function fail(msg) {
+  show("progress");
+  $("ptext").innerHTML = "";
+  $("ptext").append(el("span", { class: "error" }, msg || "처리 실패"));
+  $("pbar").classList.remove("indet");
+  $("pbar").firstElementChild.style.width = "0";
+  $("psub").innerHTML = "";
+  $("psub").append(el("button", { class: "btn", onclick: reset }, "처음으로"));
+}
+
+// ---- 결과 화면 ----
+function renderAll() { renderLabels(); renderTerms(); renderNotes(); renderPages(); }
+
+function renderNotes() {
+  const ul = $("notes");
+  ul.innerHTML = "";
+  for (const n of doc.notes) ul.append(el("li", {}, n));
+}
+
+function renderLabels() {
+  const box = $("labels");
+  box.innerHTML = "";
+  for (const l of info.labels) {
+    const n = doc.found[l.key] || 0;
+    const cb = el("input", { type: "checkbox" });
+    cb.checked = l.always || !settings.off.includes(l.key);
+    cb.disabled = l.always;
+    cb.addEventListener("change", () => {
+      settings.off = settings.off.filter((k) => k !== l.key);
+      if (!cb.checked) settings.off.push(l.key);
+      apply();
+    });
+    const row = el("label", { class: "lab" + (l.always ? " lock" : "") }, cb, l.name);
+    if (l.always) row.append(el("span", { class: "lk" }, "항상"));
+    row.append(el("span", { class: "n" }, n ? `${n}곳` : ""));
+    box.append(row);
+  }
+  $("sign_worker").checked = settings.sign_worker;
+  $("sign_employer").checked = settings.sign_employer;
+}
+$("sign_worker").addEventListener("change", (e) => { settings.sign_worker = e.target.checked; apply(); });
+$("sign_employer").addEventListener("change", (e) => { settings.sign_employer = e.target.checked; apply(); });
+
+function renderTerms() {
+  const box = $("terms");
+  box.innerHTML = "";
+  settings.terms.forEach((t, i) => {
+    const hits = doc.settings && doc.settings.terms[i] === t ? doc.term_hits[i] : null;
+    const c = el("span", { class: "c" + (hits === 0 ? " zero" : "") }, hits == null ? "…" : hits === 0 ? "못 찾음" : `${hits}곳`);
+    const x = el("button", { type: "button", title: "빼기", onclick: () => { settings.terms.splice(i, 1); renderTerms(); apply(); } }, "×");
+    box.append(el("span", { class: "term" }, t, c, x));
+  });
+}
+$("termform").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("term").value.trim();
+  if (v.replace(/\s/g, "").length < info.min_term_chars) { $("term").focus(); return; }
+  if (!settings.terms.includes(v)) settings.terms.push(v);
+  $("term").value = "";
+  renderTerms();
+  apply();
+});
+
+function renderPages() {
+  const box = $("pages");
+  box.innerHTML = "";
+  const kinds = new Set();
+  doc.pages.forEach((p, i) => {
+    const n = i + 1;
+    const src = mode === "masked" ? "masked.png" : "orig.png";
+    const img = el("img", { src: `/api/docs/${doc.id}/pages/${n}/${src}?v=${doc.rev}`, alt: `${n}쪽`, loading: "lazy" });
+    const stage = el("div", { class: "stage" }, img);
+    if (mode === "check") {
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", `0 0 ${p.width} ${p.height}`);
+      svg.setAttribute("preserveAspectRatio", "none");
+      for (const r of p.rects) {
+        kinds.add(r.kind.startsWith("TERM:") ? "TERM" : r.kind);
+        const rc = document.createElementNS(ns, "rect");
+        const [x0, y0, x1, y1] = r.r;
+        rc.setAttribute("x", x0); rc.setAttribute("y", y0);
+        rc.setAttribute("width", Math.max(1, x1 - x0)); rc.setAttribute("height", Math.max(1, y1 - y0));
+        const c = kindColor(r.kind);
+        rc.setAttribute("style", `fill:${c};fill-opacity:.28;stroke:${c};stroke-width:${Math.max(2, p.width / 600)}`);
+        svg.append(rc);
+      }
+      stage.append(svg);
+    }
+    box.append(el("div", { class: "page" },
+      el("div", { class: "ph" }, el("span", {}, `${n} / ${doc.pages.length}쪽`), el("span", {}, `${p.source} · 가린 곳 ${p.rects.length}`)),
+      stage));
+  });
+  const lg = $("legend");
+  lg.innerHTML = "";
+  if (mode === "check") {
+    const items = [["개인정보", "var(--mask-pii)"], ["서명란", "var(--mask-sign)"], ["직접 입력", "var(--mask-term)"], ["기타", "var(--mask-other)"]];
+    for (const [t, c] of items) lg.append(el("span", {}, Object.assign(el("i"), { style: `background:${c}` }), t));
+  }
+}
+$("mode").addEventListener("click", (e) => {
+  const m = e.target.dataset.m;
+  if (!m || m === mode) return;
+  mode = m;
+  for (const b of $("mode").children) b.classList.toggle("on", b.dataset.m === mode);
+  renderPages();
+});
+
+// 설정이 바뀌면 잠깐 기다렸다가 다시 가림 (서버는 정책 적용·마스킹만 다시)
+function apply() {
+  clearTimeout(pending);
+  $("busy").textContent = "다시 가리는 중…";
+  $("download").disabled = true;
+  pending = setTimeout(async () => {
+    if (saving) { apply(); return; }
+    saving = true;
+    const sent = structuredClone(settings);
+    try {
+      const r = await fetch(`/api/docs/${doc.id}/mask`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sent) });
+      if (!r.ok) throw new Error(await r.text());
+      doc = await r.json();
+      renderTerms(); renderPages();
+      $("busy").textContent = "";
+    } catch (err) {
+      $("busy").textContent = "다시 가리기 실패: " + err.message;
+    } finally {
+      saving = false;
+      $("download").disabled = false;
+    }
+  }, 350);
+}
+
+// ---- 내려받기 ----
+for (const r of document.querySelectorAll('input[name="fmt"]')) {
+  r.addEventListener("change", () => {
+    $("fmthint").textContent = r.value === "pdf"
+      ? "PDF는 가린 쪽 이미지로만 만들어 글자 층이 남지 않습니다."
+      : (doc && doc.pages.length > 1 ? `쪽마다 PNG 파일 ${doc.pages.length}개를 받습니다.` : "가린 이미지를 PNG로 받습니다.");
+  });
+}
+$("download").addEventListener("click", async () => {
+  const fmt = document.querySelector('input[name="fmt"]:checked').value;
+  const urls = fmt === "pdf"
+    ? [`/api/docs/${doc.id}/download.pdf`]
+    : doc.pages.map((_, i) => `/api/docs/${doc.id}/pages/${i + 1}/download.png`);
+  for (const u of urls) {
+    const a = el("a", { href: u, download: "" });
+    document.body.append(a); a.click(); a.remove();
+    await new Promise((ok) => setTimeout(ok, 400));
+  }
+});
+
+async function reset() {
+  if (doc) fetch(`/api/docs/${doc.id}`, { method: "DELETE" });
+  doc = null; settings = null; mode = "masked";
+  for (const b of $("mode").children) b.classList.toggle("on", b.dataset.m === "masked");
+  $("pages").innerHTML = "";
+  show("upload");
+}
+$("reset").addEventListener("click", reset);
+
+loadInfo().catch(() => fail("서버에 연결하지 못했습니다"));
+</script>
+</body>
+</html>

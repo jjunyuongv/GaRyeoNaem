@@ -26,6 +26,8 @@ AGPL은 사용하지 않는다 (CLAUDE.md 라이선스 규칙).
 | `ort` | 2.0.0-rc.13 | MIT OR Apache-2.0 | `detect-ner` KoELECTRA ONNX 실행 (`oar-ocr`과 같은 버전) | 2026-11-08 |
 | `tokenizers` | 0.23.2 | Apache-2.0 | `detect-ner` 토크나이저 (`fancy-regex`만, 글자 오프셋) | 2026-11-08 |
 | `reqwest` | 0.13.5 | MIT OR Apache-2.0 | `detect-slm` llama-server 호출 (blocking·json, 로컬 HTTP) | 2026-11-08 |
+| `axum` | 0.8.9 | MIT | `apps/cli` `serve` 로컬 웹 화면 (127.0.0.1만, `http1`·`json`·`tokio` 기능만) | 2026-11-19 |
+| `tokio` | 1.54.1 | MIT | `apps/cli` `serve` 비동기 실행기 (`rt-multi-thread`·`net`·`sync`) | 2026-11-19 |
 
 > 간접 의존성까지 포함한 전체 고지는 배포 전에 `cargo about` 등으로 생성한다.
 
@@ -69,3 +71,5 @@ AGPL은 사용하지 않는다 (CLAUDE.md 라이선스 규칙).
 | PP-OCRv5 한국어 사전 (대체 경로용, 사용 안 함) | `models/ocr/oar/ppocrv5_korean_dict.txt` | 46KB | Apache-2.0 | GreatV/oar-ocr 릴리스 v0.3.0 | — | 2026-11-08 |
 | KoELECTRA 한국어 PII NER (INT8 ONNX) | `models/ner/koelectra-ko-pii-ner/model_int8.onnx`, `tokenizer.json`, `config.json` | 15MB | Apache-2.0 | [atonlee/koelectra-ko-pii-ner](https://huggingface.co/atonlee/koelectra-ko-pii-ner) | 가능 (고지, 개인 업로드 모델) | 2026-11-08 |
 | Qwen3.5-4B Q4_K_M GGUF | `models/slm/Qwen3.5-4B-Q4_K_M.gguf` | 2.7GB | Apache-2.0 | [unsloth/Qwen3.5-4B-GGUF](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (원본 Qwen/Qwen3.5-4B) | 가능 (고지) | 2026-11-08 |
+| PaddleOCR-VL-1.6 GGUF (언어 모델 + 비전 mmproj, 0.9B) | `models/vl/PaddleOCR-VL-1.6-GGUF.gguf`, `models/vl/PaddleOCR-VL-1.6-GGUF-mmproj.gguf` | 0.94GB + 0.88GB | Apache-2.0 | [PaddlePaddle/PaddleOCR-VL-1.6-GGUF](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF) (커밋 511b096, sha256 f3ae46ec… / 204d757d…) | 가능 (고지) — **시험 옵션 `run-images --vl`(기본 끔)·실측만** (ISSUE-010) | 2026-11-15 |
+| Qwen3.5-4B 비전 mmproj F16 (위 Qwen3.5-4B와 짝) | `models/slm/Qwen3.5-4B-mmproj-F16.gguf` | 0.67GB | Apache-2.0 | [unsloth/Qwen3.5-4B-GGUF](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) `mmproj-F16.gguf` (커밋 e87f176, sha256 cd88edcf…) | 가능 (고지) — **비교 실험 옵션만** `run-images --vlm-direct`·`--vl --vl-prompt qwen` (OCR vs SLM 비교) | 2026-11-18 |

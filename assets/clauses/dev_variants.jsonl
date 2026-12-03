@@ -1,0 +1,10 @@
+{"id": "v01", "kind": "birth", "template": "근로자의 출생 연월일은 {BIRTH}이며, 계약일 현재 만 {AGE}세이다."}
+{"id": "v02", "kind": "birth", "template": "근로자는 만 나이 {AGE}세로 {BIRTH} 출생자이며, 연소근로자 보호 규정을 적용받지 않는다."}
+{"id": "v03", "kind": "birth", "template": "{BIRTH}에 태어난 근로자는 청소년 보호 규정의 적용 대상이 아니다."}
+{"id": "v04", "kind": "salary", "template": "근로자의 월 급여는 {WAGE}원으로 하고, 매월 말일에 지급한다."}
+{"id": "v05", "kind": "salary", "template": "수습기간이 끝나면 기본급을 월 {WAGE}원으로 조정한다."}
+{"id": "v06", "kind": "neg_amount", "template": "회사는 근로자의 급여에서 벌금 {FINE}원을 공제하지 않는다."}
+{"id": "v07", "kind": "neg_amount", "template": "지각·결근을 이유로 과태료 {FINE}원 상당의 금액을 임금에서 공제하지 않는다."}
+{"id": "v08", "kind": "neg_amount", "template": "근로자의 시급은 최저임금 {MIN_WAGE}원 이상으로 한다."}
+{"id": "v09", "kind": "neg_date", "template": "근로자의 출생 연도와 관계없이 최초 계약 작성일 {OLD_DATE}부터 근속기간을 기산한다."}
+{"id": "v10", "kind": "neg_date", "template": "근로자의 만 나이와 관계없이 근속 기간은 최초 입사일 {OLD_DATE}부터 계산한다."}

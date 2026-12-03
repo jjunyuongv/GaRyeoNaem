@@ -97,6 +97,7 @@ pub fn generate(cfg: &SynthConfig, req: &DocRequest) -> Result<ResolvedDoc, Synt
     }
     ctx.foreign_worker = req.extra.foreign_worker && !matches!(req.layout, Layout::D);
     ctx.force_license = req.extra.driver_license;
+    ctx.variants = req.extra.variants;
     let company_added = matches!(req.layout, Layout::B | Layout::C) || req.extra.company_extra;
     let mut blocks = Vec::new();
     // 레이아웃 C: 원본 앞면이 한 쪽을 꽉 채우므로 회사 추가 항목은 서명란 뒤 별지로 붙인다
@@ -273,7 +274,11 @@ fn company_extra(ctx: &mut Ctx) -> Result<Vec<RBlock>, SynthError> {
     let title;
     if let Some(f) = &worker.foreign {
         title = "추가 정보 (Additional Information)";
-        let frn = ctx.styled(&f.frn, true)?;
+        let frn = if ctx.variants {
+            super::variants::id13_text(ctx, &f.frn)?
+        } else {
+            ctx.styled(&f.frn, true)?
+        };
         rows.push(row(
             "외국인등록번호 Alien Registration No.",
             one_field(ctx, &frn, label(Label::Frn, w), "extra:frn"),
@@ -317,17 +322,31 @@ fn company_extra(ctx: &mut Ctx) -> Result<Vec<RBlock>, SynthError> {
         ));
     } else {
         title = "근로자 인적사항";
-        let rrn = ctx.styled(&worker.rrn, true)?;
+        let rrn = if ctx.variants {
+            super::variants::id13_text(ctx, &worker.rrn)?
+        } else {
+            ctx.styled(&worker.rrn, true)?
+        };
         rows.push(row(
             "주민등록번호",
             one_field(ctx, &rrn, label(Label::Rrn, w), "extra:rrn"),
         ));
-        let birth = format!(
-            "{}.{:02}.{:02}",
-            worker.birth.year, worker.birth.month, worker.birth.day
-        );
+        let (birth_key, birth) = if ctx.variants {
+            (
+                super::variants::birth_key(ctx)?,
+                super::variants::date_text(ctx, worker.birth)?,
+            )
+        } else {
+            (
+                "생년월일",
+                format!(
+                    "{}.{:02}.{:02}",
+                    worker.birth.year, worker.birth.month, worker.birth.day
+                ),
+            )
+        };
         rows.push(row(
-            "생년월일",
+            birth_key,
             one_field(ctx, &birth, label(Label::BirthDate, w), "extra:birth"),
         ));
         let email = ctx.email();
@@ -569,6 +588,11 @@ fn special_terms(ctx: &mut Ctx) -> Result<Vec<RBlock>, SynthError> {
             t.fields.sort_by_key(|f| f.start);
         }
         items.push(t);
+    }
+
+    // 개발용 변형 문장 (--variants에서만)
+    if ctx.variants {
+        items.extend(super::variants::clauses(ctx)?);
     }
 
     // 순서 섞기 (Fisher–Yates)

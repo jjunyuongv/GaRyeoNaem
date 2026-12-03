@@ -16,7 +16,7 @@ use anyhow::{Context, Result, bail};
 use pii_core::Label;
 use synth::dataset::{
     BuiltDoc, ManifestEntry, TEXT_TARGET, TEXT_TARGET_LABELS, build_image_doc,
-    generate_holdout_text_set, generate_text_set, plan_image_set,
+    generate_holdout_text_set, generate_text_set, generate_variant_text_set, plan_image_set,
 };
 use synth::doc::SynthConfig;
 use synth::render::Fonts;
@@ -29,6 +29,8 @@ pub struct SynthOptions {
     pub threads: usize,
     /// 처음 보는 서식 시험 템플릿 폴더 (텍스트 세트만)
     pub templates: Option<PathBuf>,
+    /// 개발용 변형 세트 (텍스트 세트만, 규칙 팩 0.2.0 확인용)
+    pub variants: bool,
 }
 
 /// 출력 폴더: 없으면 만들고, 비어 있지 않으면 거부 (다른 세트를 덮어쓰지 않게)
@@ -54,6 +56,9 @@ pub fn run(opt: &SynthOptions) -> Result<()> {
     let root = PathBuf::from(".");
     if opt.templates.is_some() && opt.image {
         bail!("--templates는 --mode text에서만 씁니다");
+    }
+    if opt.variants && (opt.image || opt.templates.is_some()) {
+        bail!("--variants는 --mode text에서 --templates 없이만 씁니다");
     }
     let cfg = match &opt.templates {
         Some(dir) => SynthConfig::load_with_templates(&root, dir),
@@ -155,6 +160,8 @@ struct TextManifest<'a> {
 fn text_set(cfg: &SynthConfig, opt: &SynthOptions) -> Result<()> {
     let set = if opt.templates.is_some() {
         generate_holdout_text_set(cfg, opt.n, opt.seed)?
+    } else if opt.variants {
+        generate_variant_text_set(cfg, opt.n, opt.seed)?
     } else {
         generate_text_set(cfg, opt.n, opt.seed)?
     };
@@ -200,8 +207,8 @@ fn text_set(cfg: &SynthConfig, opt: &SynthOptions) -> Result<()> {
             short.push(format!("{l:?}"));
         }
     }
-    // 처음 보는 서식 시험은 건수가 적고 정형 라벨 목표가 없다
-    if !short.is_empty() && opt.templates.is_none() {
+    // 처음 보는 서식 시험·개발용 변형 세트는 건수가 적고 정형 라벨 목표가 없다
+    if !short.is_empty() && opt.templates.is_none() && !opt.variants {
         bail!("목표 미달 라벨: {}", short.join(", "));
     }
     Ok(())
