@@ -138,8 +138,8 @@ pub(crate) fn clear_rules(dark: &mut [bool], w: usize, h: usize, len: usize) {
 
 /// 잉크 덩어리 하나 (박스는 픽셀 좌표, 끝 포함)
 #[derive(Debug, Clone, Copy)]
-struct Blob {
-    r: [usize; 4],
+pub(crate) struct Blob {
+    pub(crate) r: [usize; 4],
 }
 
 /// 체크박스 모양인가: 정사각형에 가깝고, 네 변 띠(2px)가 70% 이상 잉크, 안쪽은 35% 이하
@@ -190,7 +190,7 @@ fn is_checkbox(px: &[(usize, usize)], r: [usize; 4], hh: f32) -> bool {
 }
 
 /// 남은 잉크의 8방향 연결 덩어리 (잡티·체크박스·붉은 덩어리 제외)
-fn blobs(img: &RgbImage, dark: &mut [bool], w: usize, h: usize, hh: f32) -> Vec<Blob> {
+pub(crate) fn blobs(img: &RgbImage, dark: &mut [bool], w: usize, h: usize, hh: f32) -> Vec<Blob> {
     let mut out = Vec::new();
     let mut stack = Vec::new();
     let mut px: Vec<(usize, usize)> = Vec::new();
@@ -239,7 +239,7 @@ fn blobs(img: &RgbImage, dark: &mut [bool], w: usize, h: usize, hh: f32) -> Vec<
 }
 
 /// 가로 간격 `gap` 이하·세로로 겹치는 덩어리를 한 묶음으로 (단일 연결) → 묶음 박스 [x0, y0, x1, y1] (끝 다음 픽셀)
-fn join(blobs: &[Blob], gap: f32) -> Vec<[f32; 4]> {
+pub(crate) fn join(blobs: &[Blob], gap: f32) -> Vec<[f32; 4]> {
     let n = blobs.len();
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by_key(|&i| blobs[i].r[0]);

@@ -19,3 +19,5 @@ results/
 # 규칙 팩 서명 개인키
 *.pem
 *.key
+
+.claude/

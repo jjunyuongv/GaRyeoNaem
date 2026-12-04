@@ -224,6 +224,13 @@ pub struct SignatureDef {
     /// 서명란 앵커를 재인식 전 원래 줄(`OcrPage::replaced`)에서도 찾는다 (하나라도 있으면 인정)
     #[serde(default)]
     pub anchor_in_original: bool,
+    /// 서명이 겹쳐 쓰여 잘못 읽힌 앵커도 앵커로 본다 (0.3.0): 괄호 하나로 된 짧은 줄이 "서"로 시작하거나
+    /// 비어 있고("(서인)", "(서정인)", "()"), 폭이 글자 셋 이상이고, 흐리게 읽혔거나 줄 박스가 보통 줄보다 높을 때
+    #[serde(default)]
+    pub broken_anchor: bool,
+    /// OCR이 못 읽은 서명을 잉크로 찾는다 (0.3.0, `[ink]` 필요 — crates/detect-seal/src/unread.rs)
+    #[serde(default)]
+    pub unread_ink: bool,
 }
 
 /// 마스크 박스 (팩 `[mask]`, 없으면 예전 방식 — 글자 박스 + 위아래 8%·좌우 30%). 값은 줄 높이 배수

@@ -15,6 +15,7 @@ pub mod ink;
 pub mod joint;
 pub mod tidy;
 pub mod tight;
+pub mod unread;
 
 /// 서명란 영역
 #[derive(Debug, Clone)]
@@ -153,6 +154,39 @@ pub fn detect_in(
     detect_lines(&all, img, def, grid)
 }
 
+/// 잘못 읽힌 앵커로 보는 줄의 글자 수 한도 (공백 제외, 괄호 포함)
+const BROKEN_ANCHOR_MAX: usize = 8;
+/// 잘못 읽힌 앵커는 이 신뢰도 미만이거나
+const BROKEN_ANCHOR_CONF: f32 = 0.96;
+/// 줄 박스가 보통 줄 높이의 이 배수보다 높다 (서명 획이 글자 위아래로 나와 있다)
+const BROKEN_ANCHOR_TALL: f32 = 1.3;
+/// 잘못 읽힌 앵커 줄의 최소 폭 (보통 줄 높이 배수): "(서명 또는 인)"은 일곱 글자 폭이다. 전화 칸의 "( )"는 좁다
+const BROKEN_ANCHOR_MIN_W: f32 = 3.0;
+
+/// 서명이 "(서명 또는 인)" 위에 겹쳐 쓰여 잘못 읽힌 앵커인가 (팩 `broken_anchor`): "(서인)", "(서정인)", "(서)", "()".
+/// `flat` = 줄의 공백 아닌 글자, `size` = 줄 박스의 (폭, 높이). 줄 전체가 괄호 하나이고, 안의 글이 "서"로 시작하거나
+/// 비어 있어야 한다. "인"으로 끝나는 것만으로는 보지 않는다 — "(신청인)"·"(본인)"·"(직 인)"은 인쇄된 덧말이다.
+/// 또렷하게 읽힌 보통 높이의 줄("(서울)")은 인쇄 글자다
+fn is_broken_anchor(flat: &[(usize, char)], confidence: f32, size: (f32, f32), median_h: f32) -> bool {
+    let (width, height) = size;
+    if width < BROKEN_ANCHOR_MIN_W * median_h {
+        return false;
+    }
+    if flat.len() < 2 || flat.len() > BROKEN_ANCHOR_MAX || !matches!(flat[0].1, '(' | '（') {
+        return false;
+    }
+    let inner: Vec<char> = flat[1..]
+        .iter()
+        .map(|x| x.1)
+        .filter(|c| !matches!(c, ')' | '）'))
+        .collect();
+    if flat[1..flat.len() - 1].iter().any(|x| matches!(x.1, '(' | '（' | ')' | '）')) {
+        return false;
+    }
+    let shape = inner.is_empty() || inner[0] == '서';
+    shape && (confidence < BROKEN_ANCHOR_CONF || height > BROKEN_ANCHOR_TALL * median_h)
+}
+
 /// 괄호 없는 앵커 뒤에 이보다 많은 글자가 이어지면 문장 속 낱말로 본다
 const BARE_ANCHOR_TAIL: usize = 2;
 /// 칸 이름 줄 끝에서 이 거리(줄 높이 배수) 안에 칸막이 선이 있으면 표의 이름 칸으로 본다
@@ -222,6 +256,12 @@ fn detect_lines(
                 break;
             }
         }
+        // 서명이 겹쳐 쓰여 잘못 읽힌 앵커 (팩 broken_anchor): 줄 전체를 앵커로 삼는다
+        let broken = anchor.is_none() && def.broken_anchor && {
+            let r = rects[li];
+            is_broken_anchor(&flat, line.confidence, (r[2] - r[0], r[3] - r[1]), median_h)
+        };
+        let anchor = anchor.or_else(|| broken.then(|| (flat[0].0, flat[flat.len() - 1].0 + 1)));
         // 앵커를 못 찾았지만 서명 줄 모양(이름 키로 시작: "성명:"·"근로자:"·"친권자(후견인)" 등)이면
         // 줄 끝을 앵커로 삼는다 — 도장·서명이 "(서명)"을 덮어 OCR이 못 읽은 경우 (ISSUE-004, 개발용 세트 확인)
         // 서명란은 계약일 줄("2025년 11월 27일") 아래에 온다 → 날짜 줄 아래 줄에만 대체 앵커 (제목·인적사항 줄 제외)
@@ -284,6 +324,11 @@ fn detect_lines(
             ab[2] + 2.5 * h,
             cy + 1.8 * h,
         ];
+        // 잘못 읽힌 앵커는 서명이 그 줄 위에 있다: 줄 박스만 (왼쪽으로 넓히면 "신청인"과 윗줄 날짜까지 덮는다)
+        if broken {
+            let r = rects[li];
+            rect = [r[0] - 0.5 * h, r[1] - 0.3 * h, r[2] + 0.5 * h, r[3] + 0.3 * h];
+        }
         if let Some(img) = img {
             let near = [
                 rect[0] - 3.0 * h,
@@ -1138,6 +1183,25 @@ fn mid_line_keys(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn broken_anchors_are_short_parentheses_read_badly() {
+        let flat = |s: &str| -> Vec<(usize, char)> { s.chars().filter(|c| !c.is_whitespace()).enumerate().collect() };
+        for t in ["(서인)", "(서정인)", "(서)", "()", "(서임정훈인", "(서부정활인)"] {
+            assert!(super::is_broken_anchor(&flat(t), 0.9, (180.0, 50.0), 45.0), "{t}");
+        }
+        // 또렷하게 읽힌 보통 높이의 줄, 긴 줄, 괄호로 시작하지 않는 줄, 모양이 다른 줄
+        assert!(!super::is_broken_anchor(&flat("(서울)"), 0.99, (180.0, 45.0), 45.0));
+        assert!(!super::is_broken_anchor(&flat("(서류를 제출하는 사람인)"), 0.8, (400.0, 45.0), 45.0));
+        assert!(!super::is_broken_anchor(&flat("서인)"), 0.8, (180.0, 45.0), 45.0));
+        assert!(!super::is_broken_anchor(&flat("(제3쪽)"), 0.8, (180.0, 45.0), 45.0));
+        // 인쇄된 덧말과 전화 칸의 빈 괄호
+        assert!(!super::is_broken_anchor(&flat("(신청인)"), 0.9, (180.0, 60.0), 45.0));
+        assert!(!super::is_broken_anchor(&flat("(직 인)"), 0.9, (180.0, 60.0), 45.0));
+        assert!(!super::is_broken_anchor(&flat("( )"), 0.8, (70.0, 45.0), 45.0));
+        // 높이만 커도 (서명 획이 위아래로 나옴)
+        assert!(super::is_broken_anchor(&flat("(서정인)"), 0.99, (220.0, 80.0), 45.0));
+    }
+
     use super::*;
     use ocr::OcrLine;
 
@@ -1262,6 +1326,8 @@ mod tests {
             name_pad_h: 0.0,
             name_stop_keys: vec![],
             anchor_in_original: false,
+            broken_anchor: false,
+            unread_ink: false,
         };
         let page = OcrPage {
             width: 800,
@@ -1312,6 +1378,8 @@ mod tests {
             name_pad_h: 0.0,
             name_stop_keys: vec![],
             anchor_in_original: false,
+            broken_anchor: false,
+            unread_ink: false,
         };
         // 재인식이 앵커를 다르게 읽음 → 지금 줄에는 없고 원래 줄에만 있음
         let mut page = OcrPage {
@@ -1326,6 +1394,8 @@ mod tests {
         assert!(detect(&page, None, &def).is_empty());
         let def = SignatureDef {
             anchor_in_original: true,
+            broken_anchor: false,
+            unread_ink: false,
             ..def
         };
         assert_eq!(detect(&page, None, &def).len(), 1);
@@ -1345,6 +1415,8 @@ mod tests {
             name_pad_h: 0.0,
             name_stop_keys: vec![],
             anchor_in_original: false,
+            broken_anchor: false,
+            unread_ink: false,
         };
         let page = OcrPage {
             width: 800,
@@ -1377,6 +1449,8 @@ mod tests {
             name_pad_h: 0.1,
             name_stop_keys: vec!["전화".into(), "TEL".into()],
             anchor_in_original: false,
+            broken_anchor: false,
+            unread_ink: false,
         };
         // 글자 폭 20px, 줄 높이 20px (테스트 줄)
         let page = OcrPage {
@@ -1487,6 +1561,8 @@ mod tests {
             name_pad_h: 0.0,
             name_stop_keys: vec![],
             anchor_in_original: false,
+            broken_anchor: false,
+            unread_ink: false,
         };
         // "성명" 칸 이름(x 100~140) 바로 옆 x=160에 칸막이 선, 아래에 안내문과 진짜 서명 줄
         let mut img = RgbImage::from_pixel(800, 400, image::Rgb([255, 255, 255]));

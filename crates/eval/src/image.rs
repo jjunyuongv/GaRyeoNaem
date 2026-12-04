@@ -683,6 +683,23 @@ pub fn mask_page(
             sign_rects.push(rect);
         }
     }
+    // OCR이 못 읽은 서명 (팩 [signature] unread_ink): 날짜 줄 아래, 같은 행 왼쪽에 글이 있는 못 읽은 잉크.
+    // 이미 찾은 서명란과 겹치면 더하지 않는다. 누구의 서명인지 모르므로 정책이 모르는 서명을 가릴 때만
+    if let (true, Some(ink)) = (pipe.pack.signature.unread_ink, pipe.pack.ink.as_ref()) {
+        if pipe.pack.masks_signature("unknown") {
+            let pad = ink.pad_h * detect_seal::ink::std_line_h(&text, ink.printed_min_conf).unwrap_or(20.0);
+            for r in detect_seal::unread::unread_signs(image, &text, ink) {
+                let hit = |s: &[f32; 4]| s[0] < r[2] && r[0] < s[2] && s[1] < r[3] && r[1] < s[3];
+                if sign_rects.iter().any(hit) {
+                    continue;
+                }
+                let rect = [r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad];
+                rects.push(rect);
+                rect_sources.push("서명란".to_string());
+                sign_rects.push(rect);
+            }
+        }
+    }
     sign_secs += ts.elapsed().as_secs_f64();
     // 필드 영역: 개인정보 양식 키의 값 칸 전체 (ISSUE-002·003). 값 칸 라벨로 마스킹 정책을 따르고,
     // 출처에 라벨을 붙여 오탐을 라벨별로 센다 (예: "필드 NAME")
