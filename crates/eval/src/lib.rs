@@ -129,7 +129,7 @@ impl Pipeline {
     ) -> Result<Self, EvalError> {
         let pack = RulePack::load(pack_path)?;
         let ner = match ner_dir {
-            Some(d) => Some(NerDetector::load(d)?),
+            Some(d) => Some(NerDetector::load(d, &ocr::ort_environment()?)?),
             None => None,
         };
         let slm = match slm_url {

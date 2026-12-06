@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use ort::environment::Environment;
 use ort::session::Session;
 use ort::value::Tensor;
 use pii_core::{CharOffset, Detection, Detector, Label};
@@ -77,8 +78,9 @@ fn chunks(text: &str, max_chars: usize) -> Vec<(usize, String)> {
 }
 
 impl NerDetector {
-    pub fn load(dir: &Path) -> Result<Self, NerError> {
-        let builder = Session::builder().map_err(|e| NerError::Load(e.to_string()))?;
+    /// `env`는 프로세스에 하나뿐인 ONNX Runtime 환경이다. OCR과 함께 쓸 때는 `ocr::ort_environment()`를 넘긴다.
+    pub fn load(dir: &Path, env: &Environment) -> Result<Self, NerError> {
+        let builder = Session::builder(env).map_err(|e| NerError::Load(e.to_string()))?;
         let mut builder = builder
             .with_intra_threads(4)
             .map_err(|e| NerError::Load(e.to_string()))?;
@@ -238,7 +240,8 @@ mod tests {
     fn model_finds_name_and_phone() {
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../models/ner/koelectra-ko-pii-ner");
-        let mut ner = NerDetector::load(&dir).unwrap();
+        let env = ort::init().build().unwrap();
+        let mut ner = NerDetector::load(&dir, &env).unwrap();
         let text = "김민준 씨한테 010-1234-5678로 연락해줘";
         let d = ner.detect(text).unwrap();
         assert!(d.iter().any(|x| x.label == Label::Name), "{d:?}");

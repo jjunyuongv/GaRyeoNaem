@@ -5,7 +5,7 @@ members = ["crates/*", "apps/cli"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.95"
 publish = false
 
 [workspace.dependencies]
@@ -35,10 +35,10 @@ rand_chacha = "0.10.0"
 ab_glyph = "0.2.32"
 tiny-skia = "0.12.0"
 krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
-oar-ocr = "0.10.2"
+oar-ocr = "0.11.2"
 unicode-normalization = "0.1.26"
 regex = "1.13.1"
-ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "ndarray", "copy-dylibs", "download-binaries", "tls-native"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "copy-dylibs", "download-binaries", "tls-native"] }
 tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
