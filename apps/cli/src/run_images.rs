@@ -342,7 +342,7 @@ pub fn run(o: &Options) -> Result<()> {
     let mut conditions = BTreeMap::new();
     conditions.insert(
         "ocr".into(),
-        "oar-ocr 0.10.2, PP-OCRv5 server_det + 한국어 rec (monkt/paddleocr-onnx), CPU".into(),
+        "oar-ocr 0.11.2, PP-OCRv5 server_det + 한국어 rec (monkt/paddleocr-onnx), CPU".into(),
     );
     conditions.insert("ocr_options".into(), o.ocr.describe());
     if o.stage_timing {

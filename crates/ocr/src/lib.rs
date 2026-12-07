@@ -33,6 +33,13 @@ pub enum OcrError {
     Predict(String),
 }
 
+/// OCR이 쓰는 ONNX Runtime 환경. `ort`는 프로세스에 환경을 하나만 만들 수 있어서,
+/// 같은 프로세스에서 다른 모델을 `ort`로 돌릴 때는 이 환경으로 세션을 만든다.
+pub fn ort_environment() -> Result<ort::environment::Environment, OcrError> {
+    oar_ocr::core::inference::initialize_ort_environment()
+        .map_err(|e| OcrError::Build(e.to_string()))
+}
+
 /// 모델 파일 경로
 #[derive(Debug, Clone)]
 pub struct OcrModels {

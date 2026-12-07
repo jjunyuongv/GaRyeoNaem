@@ -20,10 +20,10 @@ AGPL은 사용하지 않는다 (CLAUDE.md 라이선스 규칙).
 | `ab_glyph` | 0.2.32 | Apache-2.0 | `synth` 글자 래스터화 (렌더링) | 2026-11-08 |
 | `tiny-skia` | 0.12.0 | BSD-3-Clause | `synth` 선·표·서명·도장 그리기, PNG 저장 | 2026-11-08 |
 | `krilla` | 0.8.2 | MIT OR Apache-2.0 | `synth` D0 텍스트 레이어 PDF 생성 (`raster-images` 기능만, 글꼴 부분 집합 내장) | 2026-11-08 |
-| `oar-ocr` | 0.10.2 | Apache-2.0 | `ocr` PP-OCRv5 검출·인식 파이프라인 (기본 기능: ONNX Runtime 바이너리 내려받기·SIMD). 간접 의존 `oar-ocr-core`·`imageproc` 0.27(MIT)·`image` 전체 코덱 | 2026-11-08 |
+| `oar-ocr` | 0.11.2 | Apache-2.0 | `ocr` PP-OCRv5 검출·인식 파이프라인 (기본 기능: ONNX Runtime 바이너리 내려받기·SIMD). 간접 의존 `oar-ocr-core`·`imageproc` 0.27(MIT)·`image` 전체 코덱 | 2026-12-07 |
 | `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | `pii-core` 탐지용 NFKC 정규화 | 2026-11-08 |
 | `regex` | 1.13.1 | MIT OR Apache-2.0 | `rulepack`·`detect-rules` 규칙 팩 정규식 (선형 시간) | 2026-11-08 |
-| `ort` | 2.0.0-rc.13 | MIT OR Apache-2.0 | `detect-ner` KoELECTRA ONNX 실행 (`oar-ocr`과 같은 버전) | 2026-11-08 |
+| `ort` | 2.0.0-rc.15 | MIT OR Apache-2.0 | `detect-ner` KoELECTRA ONNX 실행 (`oar-ocr`과 같은 버전) | 2026-12-07 |
 | `tokenizers` | 0.23.2 | Apache-2.0 | `detect-ner` 토크나이저 (`fancy-regex`만, 글자 오프셋) | 2026-11-08 |
 | `reqwest` | 0.13.5 | MIT OR Apache-2.0 | `detect-slm` llama-server 호출 (blocking·json, 로컬 HTTP) | 2026-11-08 |
 | `axum` | 0.8.9 | MIT | `apps/cli` `serve` 로컬 웹 화면 (127.0.0.1만, `http1`·`json`·`tokio` 기능만) | 2026-11-19 |
@@ -36,7 +36,7 @@ AGPL은 사용하지 않는다 (CLAUDE.md 라이선스 규칙).
 | 이름 | 버전 | 라이선스 | 위치 | 사용처 | 추가일 |
 |---|---|---|---|---|---|
 | PDFium (`pdfium.dll`, [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) 빌드) | chromium/8125 (`pdfium-win-x64`, V8·XFA 없음) | PDFium: BSD-3-Clause / 빌드 스크립트: MIT / 포함 라이브러리(FreeType, ICU, libjpeg-turbo, OpenJPEG, libpng, zlib, lcms, abseil, HarfBuzz 등): 각 허용형 라이선스 — 원문은 `vendor/pdfium/licenses/` | `vendor/pdfium/bin/` | `pdfium-render`가 실행 시 로딩 | 2026-11-08 |
-| ONNX Runtime (`ort` 2.0.0-rc.13이 빌드 때 내려받아 링크) | `ort` 크레이트 기본값 | ONNX Runtime: MIT / `ort`: MIT OR Apache-2.0 | 빌드 산출물에 포함 | `oar-ocr`·(10단계) NER 실행 | 2026-11-08 |
+| ONNX Runtime (`ort` 2.0.0-rc.15이 빌드 때 내려받아 링크) | `ort` 크레이트 기본값 | ONNX Runtime: MIT / `ort`: MIT OR Apache-2.0 | 빌드 산출물에 포함 | `oar-ocr`·(10단계) NER 실행 | 2026-12-07 |
 | llama.cpp (`llama-server.exe` 등, Windows Vulkan 빌드) | b12202 (`llama-b12202-bin-win-vulkan-x64.zip`) | MIT (포함 LLVM OpenMP: Apache-2.0 with LLVM exception) | `vendor/llama.cpp/b12202/` | SLM 실행 (별도 프로세스, OpenAI 호환 API) | 2026-11-08 |
 
 - AGPL 조항 없음 확인 (`vendor/pdfium/LICENSE`, `vendor/pdfium/licenses/*` 검색, 2026-11-08)
